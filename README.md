@@ -1,1 +1,1 @@
-# Hibryd-Agents
+# Hybrid-Agents
