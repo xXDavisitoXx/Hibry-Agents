@@ -348,7 +348,7 @@ export function scene(items) {
     openDoor(4, 8, 2);
     openDoor(15, 8, 3, true);
     openDoor(26, 8, 3, true);
-    glass(10, 11, 1, 9);
+    wall(10, 11, 1, 9);
     for (const [x, w] of [[0, 4], [6, 4], [11, 1], [14, 14], [30, 2]])
         glass(x, 11, w, 1);
     openDoor(4, 11, 2);
