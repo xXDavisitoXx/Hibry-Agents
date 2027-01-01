@@ -78,10 +78,38 @@ function furniture(c:Ctx,kind:string,x:number,y:number){
     case 'box':p(2,0,21,21,'#c88855');r(3,1,19,7,'#e5af77');r(10,1,5,13,'#fde1a0');break;
     case 'wall':p(0,-8,24,30,'#68607b');r(1,-7,22,7,'#9b93ab');r(1,16,22,4,'#403952');break;
     case 'desk':desk(c,0,0,24);break;
+    case 'workstation':desk(c,0,0,48);break;
+    case 'officeDesk':desk(c,0,0,48);break;
+    case 'meetingTable':desk(c,0,0,48,'meeting');break;
     case 'coffee':
       p(0,0,24,21,'#8e5d52');r(1,1,22,8,'#ffdea8');p(4,-11,16,18,'#c2c3c4');r(6,-6,12,11,ink);r(9,0,6,4,'#fff2dd');r(7,-9,4,2,'#f76462');break;
+    case 'sofa':p(0,-5,24,27,'#347a83');r(3,-3,18,4,'#75abb0');p(2,7,20,13,'#52969a');r(1,8,4,12,'#285c68');r(19,8,4,12,'#285c68');break;
+    case 'cabinet':p(1,-12,22,34,'#805244');r(3,-10,18,3,'#c98e65');r(3,3,18,2,'#c98e65');r(10,-6,2,6,'#e3bf87');r(10,9,2,6,'#e3bf87');break;
+    case 'sideTable':p(2,4,20,8,'#bb805b');r(4,12,3,10,'#68453d');r(17,12,3,10,'#68453d');r(9,1,6,4,'#f2d5a5');break;
+    case 'fridge':p(3,-14,18,36,'#b7c8cf');r(4,1,16,2,'#637889');r(16,-9,2,7,'#687988');r(16,6,2,8,'#687988');break;
+    case 'microwave':p(2,0,20,20,'#b5b6bf');p(4,3,13,11,'#42566b');r(18,5,2,2,'#eab16d');r(18,10,2,2,'#eab16d');break;
+    case 'counter':p(0,-2,24,24,'#86584b');r(1,-1,22,7,'#e1ad7d');r(4,11,2,6,'#dab083');r(16,11,2,6,'#dab083');break;
+    case 'tv':p(1,-10,22,22,'#36364e');p(3,-8,18,16,'#54749e');r(5,-6,14,4,'#9cc0dc');r(8,12,8,4,'#4e4c5f');break;
+    case 'arcade':p(2,-13,20,35,'#45405c');p(4,-9,16,16,'#293b56');r(5,-8,14,3,'#e4909b');r(8,10,3,3,'#f4cb70');r(15,10,3,3,'#67d5bf');break;
+    case 'billiards':p(0,0,24,21,'#83503e');p(2,2,20,15,'#2b8a65');r(7,7,3,3,'#f6d46e');r(14,10,3,3,'#f4eeee');break;
+    case 'glass':p(1,-8,22,30,'#647890');p(3,-6,18,24,'#91bdcd');r(5,-4,3,19,'#c8e8ec');break;
+    case 'door':p(0,-8,24,30,'#867d8b');p(4,-5,16,24,'#90bbcb');r(5,-4,3,21,'#d7e8e8');break;
+    case 'rug':p(1,1,22,21,'#654c72','#ad8aa5');p(4,4,16,15,'#806285','#d2a4ac');break;
   }
   c.restore();
+}
+
+export function objectPreview(kind:string){
+  const canvas=document.createElement('canvas');canvas.width=72;canvas.height=48;
+  const c=canvas.getContext('2d')!;
+  if(['wood','tile','carpet'].includes(kind)){
+    const color=kind==='wood'?'#d9976f':kind==='tile'?'#c2b9b7':'#9294ab';
+    panel(c,22,12,28,24,color);if(kind==='wood')box(c,22,23,28,2,'#ad7459');
+    else for(const [x,y] of [[26,16],[39,27]])box(c,x,y,5,2,'#ffffff55');
+  }else if(kind==='empty'||kind==='restore'){
+    text(c,kind==='empty'?'⌫':'↶',36,32,'#f6f7fb',27);
+  }else furniture(c,kind,kind==='workstation'||kind==='officeDesk'||kind==='meetingTable'?12:24,25);
+  return canvas;
 }
 
 function desk(c:Ctx,x:number,y:number,w:number,style='desk'){
@@ -130,10 +158,12 @@ export function scene(items:Item[]){
   r(-5,-30,W*T+10,5,'#ebccd1');r(-5,9,W*T+10,10,'#705768');
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const k=index(x,y),mode=paint.get(k);
-    const floor=['wood','tile','carpet'].includes(mode??'')?mode:(x>=32&&x<=36&&y<=8?'tile':x>=38&&(y<=8||y>=12)?'carpet':isExecutive(x,y)||x>=23&&y<=8||x<10&&y>=12||x>=32&&y>=12?'wood':'carpet');
+    const floor=['wood','tile','carpet','rug'].includes(mode??'')?mode:(x>=32&&x<=36&&y<=8?'tile':x>=38&&(y<=8||y>=12)?'carpet':isExecutive(x,y)||x>=23&&y<=8||x<10&&y>=12||x>=32&&y>=12?'wood':'carpet');
     const X=x*T,Y=y*T;
     if(floor==='wood'){
       for(let i=0;i<3;i++){r(X,Y+i*8,24,8,'#ad7459');r(X,Y+i*8,24,7,choose(['#d9976f','#d69269','#de9e70'],x+y+i));r(X+(y+i)%2*12,Y+i*8,1,7,'#ba8268');}
+    }else if(floor==='rug'){
+      p(X,Y,24,24,'#654c72','#ad8aa5');p(X+3,Y+3,18,18,'#806285','#d2a4ac');
     }else{
       const pale=floor==='tile';
       r(X,Y,24,24,pale?'#998e96':'#737996');r(X,Y,23,23,pale?'#c2b9b7':(x+y)%2?'#9294ab':'#9699af');
@@ -339,15 +369,15 @@ export function scene(items:Item[]){
     r(W*T-6,top,6,height,'#514560');r(W*T-6,top+2,2,height-4,'#ac9caf');
   }
   for(const [k,v] of paint){
-    if(['tile','wood','carpet','empty'].includes(v))props.delete(k);else props.set(k,v);
+    if(['tile','wood','carpet','rug','empty'].includes(v))props.delete(k);else props.set(k,v);
   }
   for(const [k,v] of props){
-    const [x,y]=point(k);blocked.add(k);
+    const [x,y]=point(k);if(v!=='door')blocked.add(k);
     if(v==='officeDesk'){
       desk(c,x*T+12,y*T,48);blocked.add(k+1);blocked.add(k+2);
-    }else if(v==='workstation'){
+    }else if(v==='workstation'||v==='meetingTable'){
       const width=paint.has(k+1)?24:48;
-      desk(c,x*T,y*T,width);
+      desk(c,x*T,y*T,width,v==='meetingTable'?'meeting':'desk');
       if(width===48)blocked.add(k+1);
     }else furniture(c,v,x*T,y*T);
   }

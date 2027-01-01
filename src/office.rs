@@ -203,6 +203,22 @@ impl Office {
                                     | "empty"
                                     | "wall"
                                     | "desk"
+                                    | "workstation"
+                                    | "officeDesk"
+                                    | "meetingTable"
+                                    | "sofa"
+                                    | "cabinet"
+                                    | "sideTable"
+                                    | "fridge"
+                                    | "microwave"
+                                    | "counter"
+                                    | "coffee"
+                                    | "tv"
+                                    | "arcade"
+                                    | "billiards"
+                                    | "glass"
+                                    | "door"
+                                    | "rug"
                             )
                             || !positions.insert((i.x, i.y))
                     })

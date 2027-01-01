@@ -19,7 +19,7 @@
 <main>
 <section id="world">
 <canvas id="scene" aria-label="Oficina interactiva"></canvas>
-<div id="editor" hidden><select id="tool" aria-label="Objeto"></select><button id="undo">Deshacer</button><button id="discard">Cancelar</button><button id="save" class="primary">Guardar</button></div>
+<div id="editor" hidden><div id="categories" role="group" aria-label="Categorías de objetos"></div><div id="palette" role="group" aria-label="Objetos de la categoría"></div><div id="editorActions"><span id="selectedTool" aria-live="polite"></span><button id="undo">Deshacer</button><button id="discard">Cancelar</button><button id="save" class="primary">Guardar</button></div></div>
 </section>
 <section id="board" hidden></section>
 <aside id="side"><h2>Abriendo oficina…</h2><p>Si la conexión falla, vuelve a cargar la página.</p></aside>
