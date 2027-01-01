@@ -405,14 +405,14 @@ export function scene(items) {
         r(x + 2, -27, 2, 54, '#bf5b57');
         r(x, 8, 8, 4, '#efbd6e');
     }
-    p(358, 9, 76, 24, '#312a40', '#efbe73');
-    text(c, '◆  CEO  ◆', 396, 25, '#ffda83', 12);
+    p(358, 0, 76, 24, '#312a40', '#efbe73');
+    text(c, '◆  CEO  ◆', 396, 17, '#ffda83', 12);
     // Leather executive chair, gilt frame and reading lights.
-    p(377, 102, 38, 34, '#502f38', '#d29a52');
-    p(381, 104, 30, 26, '#814237');
+    p(377, 32, 38, 34, '#502f38', '#d29a52');
+    p(381, 34, 30, 26, '#814237');
     for (const x of [374, 410]) {
-        p(x, 119, 8, 19, '#9b5838');
-        r(x + 1, 120, 6, 3, '#f8ce77');
+        p(x, 49, 8, 19, '#9b5838');
+        r(x + 1, 50, 6, 3, '#f8ce77');
     }
     for (const x of [307, 479]) {
         p(x, 66, 8, 25, '#bc7f40');
@@ -713,7 +713,7 @@ export class OfficeView {
             const executive = i > 0 && 'role' in a && /vicepresiden|\bvp\b/i.test(a.role) && !vicePresidentAssigned;
             if (executive)
                 vicePresidentAssigned = true;
-            const [x, y] = i === 0 ? [16, 5] : executive ? executiveStations[0] : stations[i - 1] || executiveStations[vacantOffice++] || [i - stations.length + 7, 10];
+            const [x, y] = i === 0 ? [16, 2] : executive ? executiveStations[0] : stations[i - 1] || executiveStations[vacantOffice++] || [i - stations.length + 7, 10];
             let home = index(x, y);
             if (i > 0)
                 while (this.map.blocked.has(home) || places.has(home))
