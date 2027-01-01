@@ -1,31 +1,165 @@
-# Hybrid-Agents
+<div align="center">
 
-Oficina virtual para dirigir agentes de IA desde el navegador. El servidor Rust integra la interfaz compilada, SQLite y HTTPS. La primera versión incluye proyectos por usuario, un despacho reservado para el CEO, edición de la oficina, tareas con dependencias y agentes estáticos o autónomos.
+# Hybrid Agents
 
-## Arranque
+### A pixel-art office for organizing AI agents, tasks, and model providers.
 
-Con Rust y Cargo instalados, ejecuta `cargo run --locked` desde la raíz del repositorio. Abre https://127.0.0.1:8443 y usa el código de alta que muestra la terminal para crear el primer administrador. El certificado es autofirmado. Verifica su huella SHA-256 con la que aparece en la consola.
+[![Rust](https://img.shields.io/badge/Rust-2024-000000?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-local_data-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![GitHub](https://img.shields.io/badge/GitHub-Hybrid--Agents-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/xXDavisitoXx/Hybrid-Agents)
+[![License](https://img.shields.io/badge/License-not_specified-lightgrey?style=for-the-badge)](#)
+[![Status](https://img.shields.io/badge/Status-early%20development-orange?style=for-the-badge)](#)
 
-Si tenías abierta una versión anterior, detén ese proceso y vuelve a ejecutar el comando. El servidor incorpora los archivos web al compilar. Recargar el navegador solo actualiza la página que entrega el proceso en ejecución.
+<br />
 
-## Desarrollo de la interfaz
+![Hybrid Agents office preview](docs/images/office-preview.svg)
 
-| Archivo fuente | Función |
+**Create a team. Give agents a role. Assign work and follow the results in a shared virtual office.**
+
+[Get started](#quick-start) · [Features](#what-it-does) · [Architecture](#how-it-is-built) · [Configuration](#configuration)
+
+</div>
+
+---
+
+## What it does
+
+Hybrid Agents is a self-hosted web app for managing AI agents through a small, visual office. Each agent has a name, role, model provider, model, and output-token limit. Assign tasks to agents, optionally connect tasks through dependencies, and inspect their status and results from a task board.
+
+The office is more than a dashboard: characters move around the 2D Canvas scene to reflect activity. Projects keep their own office layout, agents, and task history. The app can work with local model servers or an HTTPS API that supports the Chat Completions format.
+
+## What you can do
+
+- **Build a team:** add agents, choose their pixel-art avatars, and define their roles and instructions.
+- **Assign and track work:** create tasks, select an agent, add an optional dependency, and review status and output.
+- **Choose how work starts:** keep an agent manual or enable its autonomous mode for eligible queued tasks.
+- **Use the models you have:** connect llama.cpp, Ollama, or a configured Chat Completions-compatible HTTPS API.
+- **Organize by project:** create separate project offices with their own agents, tasks, and layouts.
+- **Make the workspace yours:** edit the office scene and watch the team move through it.
+- **Run it locally:** the Rust server serves the web app, uses SQLite for persistence, and provides HTTPS with a local certificate.
+
+## Screenshots
+
+The office view, agent profile, and task board are designed to make team activity easy to scan. The preview above is a project illustration; replace or supplement it with in-app captures in `docs/images/` as the UI evolves.
+
+<!-- Add repository screenshots here when available:
+![Office view](docs/images/office.png)
+![Agent profile](docs/images/agent-profile.png)
+![Task board](docs/images/task-board.png)
+-->
+
+## Quick start
+
+### Requirements
+
+- [Rust](https://www.rust-lang.org/tools/install) with Cargo (edition 2024 toolchain)
+- A modern browser
+- Optional: a running llama.cpp or Ollama server, or an HTTPS Chat Completions-compatible API
+
+Node.js is only needed when changing the TypeScript frontend. The compiled browser files are already included in the repository.
+
+### Run the server
+
+```bash
+git clone https://github.com/xXDavisitoXx/Hybrid-Agents.git
+cd Hybrid-Agents
+cargo run --locked
+```
+
+On first launch, the terminal prints a one-time setup code. Open **https://127.0.0.1:8443**, enter that code, and create the administrator account. The server generates a self-signed local certificate, so your browser may show a certificate warning until you trust it. Check the certificate fingerprint printed by the server before trusting it.
+
+The server listens on localhost during initial setup. After setup, it uses the configured listen address. To run the recovery mode on localhost, use:
+
+```bash
+cargo run --locked -- --localhost
+```
+
+To change the local port on first setup, set `HYBRID_LOCAL_PORT` (default: `8443`).
+
+## Connect a model provider
+
+Create or edit an agent in the app and select a provider and model.
+
+| Provider | Default endpoint | Configuration |
+| --- | --- | --- |
+| llama.cpp | `http://127.0.0.1:8080/v1` | Start a llama.cpp server with its OpenAI-compatible API. Optional key: `HYBRID_LLAMA_KEY`. |
+| Ollama | `http://127.0.0.1:11434/api` | Start Ollama locally. Optional key: `HYBRID_OLLAMA_KEY`. |
+| Compatible HTTPS API | Set by `HYBRID_API_URL` | Base HTTPS URL including the API version prefix, plus `HYBRID_API_KEY`. |
+
+Example for a compatible API:
+
+```bash
+export HYBRID_API_URL="https://api.example.com/v1"
+export HYBRID_API_KEY="your-key"
+cargo run --locked
+```
+
+Keep provider credentials in the server environment. When using the compatible API, task instructions and the selected prior delivery are sent to that external service. Local inference depends on your separately installed model server and its configuration.
+
+## How it is built
+
+```mermaid
+flowchart LR
+    Browser[Browser<br/>HTML · CSS · TypeScript · Canvas 2D]
+    Server[Rust server<br/>Axum · Tokio · HTTPS]
+    Store[(SQLite<br/>users · projects · agents · tasks)]
+    Models[Model providers<br/>llama.cpp · Ollama · HTTPS API]
+
+    Browser <-->|JSON over HTTPS| Server
+    Server <--> Store
+    Server -->|model requests| Models
+    Models -->|responses| Server
+```
+
+| Layer | Technologies | Responsibility |
+| --- | --- | --- |
+| Server | Rust, Tokio, Axum, rustls | HTTPS, authentication, API, task processing, and serving the bundled frontend. |
+| Persistence | SQLite via rusqlite | Stores users, projects, office state, agents, tasks, and results. |
+| Frontend | TypeScript, HTML, CSS, Canvas 2D | Interactive office, agent controls, project selection, and task board. |
+| Model connections | llama.cpp, Ollama, compatible HTTPS API | Runs agent requests against a selected provider and model. |
+
+The frontend is written in `frontend/` and compiled to JavaScript in `web/`. Rust embeds the web files into the server binary, so Node.js is not needed to run the app.
+
+## Develop the frontend
+
+```bash
+npm install
+npm run build
+cargo run --locked
+```
+
+Edit the TypeScript sources in `frontend/`. `npm run build` updates the compiled JavaScript in `web/`; restart the Rust server so it embeds the refreshed files.
+
+| Path | Purpose |
 | --- | --- |
-| [frontend/app.ts](frontend/app.ts) | Sesión, proyectos, perfiles, editor, tareas y comunicación con Rust |
-| [frontend/office.ts](frontend/office.ts) | Escenario, personajes, animación y rutas en Canvas |
-| [frontend/types.ts](frontend/types.ts) | Tipos de datos y operaciones de la API |
-| [web/index.html](web/index.html) y [web/style.css](web/style.css) | Estructura y estilos |
+| `src/` | Rust server, provider integrations, persistence, and security |
+| `frontend/` | TypeScript application, Canvas office, and shared types |
+| `web/` | Browser assets served by the Rust executable |
+| `docs/` | Project documentation and README visuals |
 
-Edita los módulos TypeScript en `frontend/`. Con Node.js y npm instalados, ejecuta `npm install` y luego `npm run build` para regenerar los módulos JavaScript de `web/`. El [tsconfig.json](tsconfig.json) activa el modo estricto. Vuelve a ejecutar `cargo run --locked` para incorporar los cambios. Los archivos compilados se incluyen en el repositorio para que el servidor pueda compilarse sin Node.js.
+## Configuration and data
 
-## Modelos y datos
+| Variable / option | Purpose |
+| --- | --- |
+| `HYBRID_DATA` | Selects the directory for the SQLite database, TLS certificate, and key. On Unix, use a private directory with mode `700`. |
+| `HYBRID_LOCAL_PORT` | Sets the localhost port during first setup; defaults to `8443`. |
+| `HYBRID_LLAMA_KEY` | Optional key sent to the local llama.cpp endpoint. |
+| `HYBRID_OLLAMA_KEY` | Optional key sent to the local Ollama endpoint. |
+| `HYBRID_API_URL` | HTTPS base URL for a Chat Completions-compatible API; include its version prefix. |
+| `HYBRID_API_KEY` | Credential for the configured compatible API. |
+| `--localhost` | Starts in localhost recovery mode. |
 
-- llama.cpp en `127.0.0.1:8080/v1`. Los agentes iniciales usan `Qwen3.5-9B-Q5_K_M`. Elige otro modelo al editar el perfil.
-- Ollama en `127.0.0.1:11434/api`. Las claves locales opcionales se leen de `HYBRID_LLAMA_KEY` y `HYBRID_OLLAMA_KEY`.
-- API compatible con Chat Completions mediante `HYBRID_API_URL` (base HTTPS que incluye el prefijo de versión) y `HYBRID_API_KEY`. Al elegirla se envían las instrucciones y la entrega anterior seleccionada al servicio externo.
-- La cola procesa una petición a la vez. El límite es de salida por tarea. La pausa impide iniciar la siguiente. La cancelación puede dejar trabajo ya procesado por el proveedor.
-- `HYBRID_DATA` permite seleccionar un directorio privado para datos, certificado y clave. En Unix debe tener permisos 700. Las tareas y resultados se guardan en SQLite sin cifrado de aplicación.
-- Para recuperar el acceso local usa `cargo run --locked -- --localhost`. El puerto local predeterminado es 8443 y se puede cambiar con `HYBRID_LOCAL_PORT` en el primer arranque o con esa opción.
+Task records and results are stored in SQLite without application-level encryption. Back up the data directory if you need to preserve your projects.
 
-El [plan inicial](docs/PLAN.md) recoge también funciones futuras. Los presupuestos acumulados, el acceso a archivos y la ejecución de comandos por agentes están fuera de esta versión.
+## Current scope
+
+Hybrid Agents is in early development. Task execution is currently a single-request queue, and each agent request has a configured output-token limit. Pausing prevents the next queued request from starting; cancellation may not stop work already processed by a provider. The project does not currently provide agent access to files or command execution. See [`docs/PLAN.md`](docs/PLAN.md) for the broader project plan and future ideas.
+
+## Contributing
+
+Issues and pull requests are welcome. Please include a concise description of the change and steps to reproduce or review it. Keep documentation aligned with the current implementation.
+
+## License
+
+No license is currently specified. Add a license before reusing or redistributing this project.
