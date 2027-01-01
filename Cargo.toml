@@ -1,0 +1,29 @@
+[package]
+name = "hybrid-agents"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+argon2 = "0.5"
+axum = "0.8"
+axum-server = { version = "0.8", features = ["tls-rustls-no-provider"] }
+dirs = "6"
+hex = "0.4"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls","json"] }
+rcgen = "0.14"
+rusqlite = { version = "0.38", features = ["bundled"] }
+rustls = { version = "0.23", default-features = false, features = ["ring","std","tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+time = "0.3"
+tokio = { version = "1", features = ["macros","rt-multi-thread","sync","time","net"] }
+
+[profile.release]
+strip = true
+lto = "thin"

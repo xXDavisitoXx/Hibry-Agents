@@ -1,0 +1,227 @@
+import {OfficeView,portrait} from './office.js';
+import type {Office,Agent,Edit,Session,Provider,Item,Task} from './types.js';
+function el<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls=''){
+ const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;
+}
+const by=(id:string)=>document.getElementById(id)!;
+const side=by('side'), board=by('board'),dialog=by('dialog') as HTMLDialogElement;
+const projects=by('projects') as HTMLSelectElement,tool=by('tool') as HTMLSelectElement;
+let session:Session,office:Office,project=0,controller:AbortController,notice:number;
+function notify(msg:string){
+ const box=by('toast');clearTimeout(notice);box.hidden=false;box.textContent=msg;
+ notice=setTimeout(()=>box.hidden=true,4500);
+}
+function report(e:unknown){
+ const msg=e instanceof Error?e.message:String(e);
+ if(dialog.open){
+   dialog.querySelector('.error')?.remove();dialog.append(el('div',msg,'error'));
+ }else notify(msg);
+}
+window.addEventListener('unhandledrejection',e=>report(e.reason));
+function button(label:string,action:()=>unknown,cls=''){
+ const b=el('button',label,cls);b.type='button';b.onclick=action;return b;
+}
+function row(...children:HTMLElement[]){const node=el('div','','row');node.append(...children);return node}
+function modal(title:string){
+ dialog.replaceChildren();const bar=row(el('h2',title),button('×',()=>dialog.close()));bar.className='bar';dialog.append(bar);
+ if(!dialog.open)dialog.showModal();
+}
+function field(name:string,value='',type='text'){
+ const node=el('input');node.type=type;node.value=value;node.required=true;node.name=name;node.placeholder=name;
+ return node;
+}
+function label(text:string,node:HTMLElement){const l=el('label',text);l.append(node);return l}
+function form(target:HTMLElement,submit:string,action:()=>Promise<unknown>,...nodes:HTMLElement[]){
+ const f=el('form'),b=el('button',submit,'primary');f.append(...nodes,b);target.append(f);
+ f.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await action()}catch(e){report(e)}finally{b.disabled=false}};
+}
+async function api<T>(url:string,body?:object,signal?:AbortSignal):Promise<T>{
+ const res=await fetch('/api/'+url,{signal,method:body?'POST':'GET',headers:{'X-Hybrid':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(res.status===204)return null as T;
+ const data=await res.json().catch(()=>null);
+ if(!res.ok){
+  if(res.status===401&&session?.user)location.reload();
+  throw Error(data?.error||'No se pudo completar la operación ('+res.status+')');
+ }
+ return data;
+}
+const base:Agent={id:'',name:'',avatar:0,role:'Asistente',provider:'llama',model:'Qwen3.5-9B-Q5_K_M',limit:1024,auto:false};
+const view=new OfficeView(by('scene') as HTMLCanvasElement,id=>menu(id),paint);
+function credentials(target:HTMLElement,create=false){
+ const name=field('Usuario'),password=field('Contraseña','','password'),code=field('Código de la consola');
+ password.minLength=12;password.autocomplete=create||session.setup?'new-password':'current-password';
+ name.autocomplete='username';
+ form(target,create?'Crear usuario':session.setup?'Crear administrador':'Entrar a la oficina',async()=>{
+   await api('session',{name:name.value,password:password.value,code:code.value.trim(),create});
+   if(create){dialog.close();notify('Usuario creado')}else location.reload();
+ },...(session.setup?[label('Código de alta inicial',code)]:[]),label('Usuario',name),label('Contraseña · mínimo 12 caracteres',password));
+}
+async function init(){
+ session=await api<Session>('session');
+ if(!session.user){
+   side.className='login';side.replaceChildren(el('div','Hybrid Agents   /   Acceso','kicker'),el('h1',session.setup?'Crea tu oficina':'Bienvenido de nuevo'),el('p',session.setup?'Introduce el código de la terminal y elige las credenciales de administración.':'Inicia sesión para dirigir a tu equipo.'));
+   credentials(side);
+   view.sync({name:'',paused:false,revision:0,items:[],tasks:[],agents:['Vera','Leo','Mía','Noah','Ada','Kai'].map((name,i)=>({...base,name,id:String(i),avatar:i}))},'CEO');
+   return;
+ }
+ by('identity').textContent=session.user.name+' · CEO';
+ for(const key of ['tools','bottom','nav'])by(key).hidden=false;
+ for(const [id,name] of session.projects)projects.add(new Option(name,String(id)));
+ await openProject(Number(projects.value));
+}
+async function openProject(id:number){
+ const result=await api<Office>('projects/'+id);
+ controller?.abort();controller=new AbortController();project=id;projects.value=String(id);office=result;
+ view.people=[];render();void listen(id,controller.signal);
+}
+async function listen(id:number,signal:AbortSignal){
+ while(!signal.aborted){
+  try{
+   const next=await api<Office|null>('projects/'+id+'?since='+office.revision,undefined,signal);
+   if(next&&!signal.aborted&&next.revision>office.revision){office=next;render()}
+  }catch{
+   if(signal.aborted)return;
+   notify('Conexión perdida. Reconectando…');await new Promise(r=>setTimeout(r,4000));
+  }
+ }
+}
+async function change(edit:Edit,revision=office.revision){
+ const id=project;
+ const next=await api<Office>('projects/'+id,{...edit,revision});
+ if(id===project&&next.revision>=office.revision){office=next;render()}
+ dialog.close();
+}
+function render(){
+ view.sync(office,session.user!.name);
+ by('pause').textContent=office.paused?'Reanudar cola':'Pausar cola';
+ const running=office.tasks.filter(t=>t.status==='running');
+ const head=row(el('h2','Equipo · '+office.agents.length),button('＋ Agente',()=>profile()));head.className='bar';
+ side.replaceChildren(head);
+ for(const a of office.agents){
+  const b=button('',()=>menu(a.id),'person'),info=el('span',a.name);
+  info.append(el('small',a.role.slice(0,30)));
+  const busy=running.some(t=>t.agent===a.id);
+  b.append(portrait(a.avatar),info,el('em',busy?'En curso':a.auto?'Auto':'Estático',busy||a.auto?'on':''));
+  side.append(b);
+ }
+ const total=office.tasks.reduce((n,t)=>n+(t.tokens??0),0);
+ side.append(button('＋ Nueva tarea',()=>assign(),'primary'),el('div','','bar'),el('small',total.toLocaleString('es')+' tokens registrados · '+running.length+' en curso'),el('small','Clic derecho o pulsación larga sobre un personaje para ver opciones.'));
+ if(!board.hidden)tasks();
+}
+function menu(id:string){
+ if(view.edit)return;
+ if(id==='ceo'){modal('Despacho del CEO');dialog.append(el('p',session.user!.name+' · Dirección de '+office.name),button('Asignar tarea',()=>assign()),button('Abrir tablero',()=>{dialog.close();tab(true)}));return}
+ const a=office.agents.find(a=>a.id===id);if(!a)return;
+ modal(a.name);dialog.append(portrait(a.avatar),el('p',a.role+' · '+a.model),button('Asignar tarea',()=>assign(id),'primary'),button('Editar personaje y modelo',()=>profile(a)),
+ button(a.auto?'Cambiar a estático':'Activar modo autónomo',()=>{
+   if(!a.auto&&!confirm('Se iniciarán las tareas pendientes de este agente cuando estén listas. ¿Continuar?'))return;
+   return change({op:'save',agent:{...a,auto:!a.auto}})
+ }),button('Ver tareas',()=>{dialog.close();tab(true)}),button('Retirar agente',()=>{if(confirm('¿Retirar este personaje?'))return change({op:'remove',id})},'danger'));
+}
+function profile(a:Agent=base){
+ modal(a.id?'Editar agente':'Nuevo agente');
+ const name=field('Nombre',a.name),role=field('Rol',a.role),model=field('Modelo',a.model),limit=field('Límite',String(a.limit),'number');
+ limit.min='64';limit.max='4096';
+ const provider=el('select'),models=el('select'),avatars=el('div','','avatar');
+ let avatar=a.avatar;
+ for(let i=0;i<12;i++){
+   const b=button('',()=>{avatars.querySelector('.active')?.classList.remove('active');avatar=i;b.classList.add('active')},i===avatar?'active':'');
+   b.title='Avatar '+(i+1);b.append(portrait(i));avatars.append(b);
+ }
+ provider.add(new Option('llama.cpp · 8080','llama'));provider.add(new Option('Ollama · 11434','ollama'));
+ if(session.api)provider.add(new Option('API · '+session.api,'api'));
+ provider.value=a.provider;
+ async function discover(){
+   const p=provider.value;models.replaceChildren(new Option('Buscando modelos…',''));
+   try{
+    const list=await api<{name:string,loaded:boolean,context:number}[]>('models/'+p);
+    if(p!==provider.value)return;
+    models.replaceChildren(new Option('Modelos disponibles · '+list.length,''));
+    for(const m of list)models.add(new Option(m.name+(m.loaded?' · cargado':'')+(m.context?' · '+m.context:''),m.name));
+    if(!model.value&&list.length)model.value=list[0].name;
+   }catch{if(p===provider.value)models.replaceChildren(new Option('Sin conexión · introduce el modelo',''))}
+ }
+ provider.onchange=()=>{model.value='';void discover()};models.onchange=()=>{if(models.value)model.value=models.value};void discover();
+ form(dialog,'Guardar agente',()=>change({op:'save',agent:{...a,name:name.value,role:role.value,provider:provider.value as Provider,model:model.value,avatar,limit:Number(limit.value)}}),
+ avatars,label('Nombre',name),label('Rol e instrucciones',role),label('Proveedor',provider),models,label('Modelo',model),label('Máximo de tokens de salida por tarea',limit));
+}
+function assign(agent='',parent=''){
+ if(!office.agents.length)return profile();
+ modal('Nueva tarea');
+ const who=el('select'),prompt=el('textarea'),before=el('select'),manual=el('select'),dest=el('small');
+ for(const a of office.agents)who.add(new Option(a.name+' · '+a.role,a.id));
+ if(agent)who.value=agent;
+ before.add(new Option('Sin dependencia',''));
+ for(const t of office.tasks)if(['pending','running','done'].includes(t.status))before.add(new Option(t.name+' · '+t.prompt.slice(0,42),t.id));
+ before.value=parent;prompt.required=true;prompt.placeholder='Describe el resultado que necesitas…';
+ manual.add(new Option('Autorizar inicio al estar lista','yes'));manual.add(new Option('Según el modo del agente','no'));
+ function destination(){const a=office.agents[who.selectedIndex];dest.textContent=(a.provider==='api'?'Envío externo a '+session.api:a.provider==='llama'?'llama.cpp':'Ollama')+' · '+a.model+' · '+a.limit+' tokens de salida'}
+ who.onchange=destination;destination();
+ form(dialog,'Asignar tarea',async()=>{
+   await change({op:'assign',agent:who.value,prompt:prompt.value,parent:before.value||null,manual:manual.value==='yes'});notify('Tarea asignada. Consulta el tablero de tareas.');
+ },label('Responsable',who),dest,label('Instrucciones',prompt),label('Incluir entrega anterior al finalizar',before),label('Ejecución',manual));
+}
+const statusText={running:'En curso',pending:'Pendiente',done:'Completada',failed:'Error',cancelled:'Cancelada',interrupted:'Interrumpida'};
+function tasks(){
+ board.replaceChildren(el('h2','Tareas · '+office.name));
+ if(!office.tasks.length)board.append(el('p','Aquí aparecerán las tareas que asignes y los resultados de tu equipo.'));
+ for(const t of [...office.tasks].reverse()){
+   const box=el('article'),buttons=row(),id=t.id;
+   const parent=office.tasks.find(p=>p.id===t.parent);
+   box.append(el('small',t.name+' · '+t.model+' · '+statusText[t.status]+(t.tokens!=null?' · '+t.tokens+' tokens':'')),el('h3',t.prompt));
+   if(parent)box.append(el('small','Depende de '+parent.name+' · '+statusText[parent.status]));
+   box.append(el('pre',t.result),buttons);
+   if(t.status==='pending'&&!t.manual)buttons.append(button('Iniciar',()=>change({op:'start',id})));
+   if(t.status==='running'||t.status==='pending')buttons.append(button('Cancelar',()=>change({op:'cancel',id})));
+   else buttons.append(button('Eliminar',()=>{if(confirm('¿Eliminar esta tarea y su resultado?'))return change({op:'forget',id})}));
+   if(['done','running','pending'].includes(t.status))buttons.append(button('Delegar siguiente paso',()=>assign('',t.id),'primary'));
+   board.append(box);
+ }
+}
+function tab(show:boolean){
+ if(view.edit)return;
+ by('world').hidden=show;board.hidden=!show;by('office').classList.toggle('active',!show);by('tasks').classList.toggle('active',show);render();
+}
+by('tasks').onclick=()=>tab(true);by('office').onclick=()=>tab(false);
+by('settings').onclick=()=>{
+ modal('Ajustes');
+ dialog.append(el('p',session.user!.name+' · '+(session.user!.admin?'Administración':'Usuario')));
+ if(session.user!.admin){
+  const input=field('IP y puerto',session.listen);
+  form(dialog,'Guardar dirección',async()=>{
+   if(!input.value.startsWith('127.')&&!confirm('La aplicación quedará accesible desde la red. ¿Continuar?'))return;
+   await api('network',{listen:input.value});session.listen=input.value;dialog.close();notify('Se aplicará al reiniciar');
+  },label('Escucha HTTPS · IPv4 y puerto',input));
+  dialog.append(button('Crear usuario',()=>{modal('Crear usuario');credentials(dialog,true)}));
+ }
+ dialog.append(button('Cerrar sesión',async()=>{await api('logout',{});location.reload()},'danger'));
+};
+projects.onchange=()=>openProject(Number(projects.value));
+by('addProject').onclick=()=>{
+ modal('Crear proyecto');const name=field('Nombre');
+ form(dialog,'Crear',async()=>{const id=await api<number>('projects',{name:name.value});projects.add(new Option(name.value,String(id)));dialog.close();await openProject(id)},name);
+};
+by('pause').onclick=()=>change({op:'pause',paused:!office.paused});
+by('plus').onclick=()=>view.scale(1.2);by('minus').onclick=()=>view.scale(1/1.2);by('reset').onclick=()=>view.scale(0);
+let drafts:Item[][]=[],initial='';
+for(const [kind,name] of Object.entries({plant:'Planta',books:'Estantería',lamp:'Lámpara',chair:'Silla',box:'Caja',desk:'Escritorio',wall:'Muro',wood:'Madera',tile:'Baldosa',carpet:'Moqueta',empty:'Borrar',restore:'Restaurar'}))tool.add(new Option(name,kind));
+function editing(on:boolean){
+ view.edit=on;by('editor').hidden=!on;by('tools').hidden=by('bottom').hidden=on;
+ if(on){initial=JSON.stringify(office.items);drafts=[office.items];notify('Selecciona un objeto y pulsa en la cuadrícula. Despacho del CEO reservado.')}
+ else view.setLayout(office.items);
+ render();
+}
+function paint(x:number,y:number){
+ if(x<0||x>=32||y<0||y>=20||x<=8&&y<=8)return;
+ const items=drafts.at(-1)!.filter(i=>i.x!==x||i.y!==y);
+ if(tool.value!=='restore')items.push({x,y,kind:tool.value});
+ if(items.length>200)return notify('Máximo de 200 cambios por escenario');
+ drafts.push(items);view.setLayout(items);view.draw();
+}
+by('edit').onclick=()=>editing(true);by('discard').onclick=()=>editing(false);
+by('undo').onclick=()=>{if(drafts.length>1)drafts.pop();view.setLayout(drafts.at(-1)!);view.draw()};
+by('save').onclick=async()=>{
+ if(initial!==JSON.stringify(office.items))return notify('Otra sesión ha cambiado el escenario. Cancela y revisa los cambios.');
+ await change({op:'layout',items:drafts.at(-1)!});editing(false);
+};
+init().catch(e=>{side.replaceChildren(el('h2','No se pudo abrir la oficina'),el('p',String(e)),button('Reintentar',()=>location.reload()))});

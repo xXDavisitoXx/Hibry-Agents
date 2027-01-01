@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hybrid Agents · Oficina</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header><b class="brand"><svg viewBox="0 0 32 32" width="32" fill="#79ecc5"><path d="M1 7 9 3V14L15 11V20L9 23V29L1 25ZM17 12 23 9V3L31 7V25L23 29V18L17 21Z"/></svg>Hybrid<span>Agents</span></b>
+<nav id="nav" hidden><button id="office" class="active">Oficina</button><button id="tasks">Tareas</button><button id="settings">Ajustes</button></nav>
+<div id="identity">Servidor local</div></header>
+<main>
+<section id="world">
+<div id="tools" hidden><select id="projects" aria-label="Proyecto"></select><button id="addProject" title="Crear proyecto">＋</button><button id="edit">Editar oficina</button></div>
+<canvas id="scene" aria-label="Oficina interactiva"></canvas>
+<div id="bottom" hidden><button id="minus">−</button><button id="reset">Centrar</button><button id="plus">＋</button><button id="pause">Pausar cola</button></div>
+<div id="editor" hidden><select id="tool" aria-label="Objeto"></select><button id="undo">Deshacer</button><button id="discard">Cancelar</button><button id="save" class="primary">Guardar</button></div>
+</section>
+<section id="board" hidden></section>
+<aside id="side"><h2>Abriendo oficina…</h2><p>Si la conexión falla, vuelve a cargar la página.</p></aside>
+</main>
+<dialog id="dialog"></dialog><div id="toast" role="status" hidden></div>
+</body></html>
