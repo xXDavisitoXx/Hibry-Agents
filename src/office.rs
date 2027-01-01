@@ -189,7 +189,7 @@ impl Office {
                     || items.iter().any(|i| {
                         i.x >= 32
                             || i.y >= 20
-                            || (i.x <= 8 && i.y <= 8)
+                            || ((10..=22).contains(&i.x) && i.y <= 8)
                             || !matches!(
                                 i.kind.as_str(),
                                 "plant"
@@ -301,6 +301,24 @@ impl Office {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn layout_protects_the_new_executive_suite() {
+        let mut office = Office::new("Test".into()).unwrap();
+        let layout = |x, y| Edit::Layout {
+            items: vec![Item {
+                x,
+                y,
+                kind: "chair".into(),
+            }],
+        };
+        for (x, y) in [(10, 0), (16, 5), (22, 8)] {
+            assert!(office.edit(layout(x, y)).is_err());
+        }
+        for (x, y) in [(3, 4), (9, 8), (23, 8), (16, 9)] {
+            assert!(office.edit(layout(x, y)).is_ok());
+        }
+    }
+
     #[test]
     fn only_ready_work_runs() {
         let mut o = Office::new("Test".into()).unwrap();

@@ -1,4 +1,4 @@
-import {OfficeView,portrait} from './office.js';
+import {OfficeView,portrait,isExecutive} from './office.js';
 import type {Office,Agent,Edit,Session,Provider,Item,Task} from './types.js';
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls=''){
  const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;
@@ -207,18 +207,21 @@ let drafts:Item[][]=[],initial='';
 for(const [kind,name] of Object.entries({plant:'Planta',books:'Estantería',lamp:'Lámpara',chair:'Silla',box:'Caja',desk:'Escritorio',wall:'Muro',wood:'Madera',tile:'Baldosa',carpet:'Moqueta',empty:'Borrar',restore:'Restaurar'}))tool.add(new Option(name,kind));
 function editing(on:boolean){
  view.edit=on;by('editor').hidden=!on;by('tools').hidden=by('bottom').hidden=on;
- if(on){initial=JSON.stringify(office.items);drafts=[office.items];notify('Selecciona un objeto y pulsa en la cuadrícula. Despacho del CEO reservado.')}
+ if(on){initial=JSON.stringify(office.items);drafts=[office.items.filter(i=>!isExecutive(i.x,i.y))];notify('Selecciona un objeto y pulsa en la cuadrícula. Despacho del CEO reservado.')}
  else view.setLayout(office.items);
  render();
 }
 function paint(x:number,y:number){
- if(x<0||x>=32||y<0||y>=20||x<=8&&y<=8)return;
+ if(x<0||x>=32||y<0||y>=20||isExecutive(x,y))return;
  const items=drafts.at(-1)!.filter(i=>i.x!==x||i.y!==y);
  if(tool.value!=='restore')items.push({x,y,kind:tool.value});
  if(items.length>200)return notify('Máximo de 200 cambios por escenario');
  drafts.push(items);view.setLayout(items);view.draw();
 }
-by('edit').onclick=()=>editing(true);by('discard').onclick=()=>editing(false);
+by('edit').onclick=()=>{
+ if(office.items.some(i=>isExecutive(i.x,i.y))&&!confirm('Hay objetos anteriores en el nuevo despacho del CEO. Al guardar se quitarán de esa zona. ¿Continuar?'))return;
+ editing(true);
+};by('discard').onclick=()=>editing(false);
 by('undo').onclick=()=>{if(drafts.length>1)drafts.pop();view.setLayout(drafts.at(-1)!);view.draw()};
 by('save').onclick=async()=>{
  if(initial!==JSON.stringify(office.items))return notify('Otra sesión ha cambiado el escenario. Cancela y revisa los cambios.');

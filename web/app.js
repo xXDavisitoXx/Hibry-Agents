@@ -1,4 +1,4 @@
-import { OfficeView, portrait } from './office.js';
+import { OfficeView, portrait, isExecutive } from './office.js';
 function el(tag, text = '', cls = '') {
     const e = document.createElement(tag);
     e.className = cls;
@@ -324,7 +324,7 @@ function editing(on) {
     by('tools').hidden = by('bottom').hidden = on;
     if (on) {
         initial = JSON.stringify(office.items);
-        drafts = [office.items];
+        drafts = [office.items.filter(i => !isExecutive(i.x, i.y))];
         notify('Selecciona un objeto y pulsa en la cuadrícula. Despacho del CEO reservado.');
     }
     else
@@ -332,7 +332,7 @@ function editing(on) {
     render();
 }
 function paint(x, y) {
-    if (x < 0 || x >= 32 || y < 0 || y >= 20 || x <= 8 && y <= 8)
+    if (x < 0 || x >= 32 || y < 0 || y >= 20 || isExecutive(x, y))
         return;
     const items = drafts.at(-1).filter(i => i.x !== x || i.y !== y);
     if (tool.value !== 'restore')
@@ -343,7 +343,11 @@ function paint(x, y) {
     view.setLayout(items);
     view.draw();
 }
-by('edit').onclick = () => editing(true);
+by('edit').onclick = () => {
+    if (office.items.some(i => isExecutive(i.x, i.y)) && !confirm('Hay objetos anteriores en el nuevo despacho del CEO. Al guardar se quitarán de esa zona. ¿Continuar?'))
+        return;
+    editing(true);
+};
 by('discard').onclick = () => editing(false);
 by('undo').onclick = () => { if (drafts.length > 1)
     drafts.pop(); view.setLayout(drafts.at(-1)); view.draw(); };
