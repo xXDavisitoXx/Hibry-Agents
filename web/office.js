@@ -1,5 +1,5 @@
 // The world is drawn in integer pixels. Only the actors change between frames.
-export const OFFICE_WIDTH = 44, OFFICE_HEIGHT = 20;
+export const OFFICE_WIDTH = 45, OFFICE_HEIGHT = 20;
 const T = 24, W = OFFICE_WIDTH, H = OFFICE_HEIGHT, ink = '#252238', shadow = '#33203a40';
 const swatches = ['#bb97ff', '#49d6bd', '#ff948b', '#79b6ff', '#f2bf57', '#fc89bc', '#97ce75', '#65d5ed', '#cb83f3', '#ff9860', '#90aaff', '#71ddac'];
 const hair = ['#733c52', '#343045', '#a44d35', '#533344', '#362935', '#df9246', '#765037', '#49486b', '#5b3257', '#985254', '#494057', '#c47a43'];
@@ -205,12 +205,10 @@ function windowArt(c, x, y) {
     box(c, x + 1, y + 29, 62, 3, '#f4c38b');
 }
 export const isExecutive = (x, y) => x >= 10 && x <= 22 && y <= 8;
-const studioStations = [[25, 5], [29, 5]];
-const teamStations = [14, 18].flatMap(y => [11, 15, 19, 23].map(x => [x, y]));
-export const stations = [...studioStations, ...teamStations];
-export const executiveStations = [[35, 5], [41, 5], [35, 15], [41, 15]];
+export const stations = [14, 18].flatMap(y => [12, 16, 20, 24, 28].map(x => [x, y]));
+export const executiveStations = [[27, 5], [41, 5], [35, 15], [41, 15]];
 const index = (x, y) => x + y * W;
-export const destinations = [index(5, 15), index(5, 6), index(29, 15), index(16, 7), index(4, 17), ...executiveStations.map(([x, y]) => index(x, y))];
+export const destinations = [index(5, 15), index(5, 6), index(29, 15), index(16, 7), index(4, 17), index(35, 6), ...executiveStations.map(([x, y]) => index(x, y))];
 const point = (k) => [k % W, Math.floor(k / W)];
 export function scene(items) {
     const canvas = document.createElement('canvas');
@@ -229,7 +227,7 @@ export function scene(items) {
     for (let y = 0; y < H; y++)
         for (let x = 0; x < W; x++) {
             const k = index(x, y), mode = paint.get(k);
-            const floor = ['wood', 'tile', 'carpet'].includes(mode ?? '') ? mode : (isExecutive(x, y) || x >= 32 && y <= 8 || x < 10 && y >= 12 || x >= 32 && y >= 12 ? 'wood' : x >= 27 && y >= 12 ? 'tile' : 'carpet');
+            const floor = ['wood', 'tile', 'carpet'].includes(mode ?? '') ? mode : (x >= 32 && x <= 36 && y <= 8 ? 'tile' : x >= 38 && (y <= 8 || y >= 12) ? 'carpet' : isExecutive(x, y) || x >= 23 && y <= 8 || x < 10 && y >= 12 || x >= 32 && y >= 12 ? 'wood' : 'carpet');
             const X = x * T, Y = y * T;
             if (floor === 'wood') {
                 for (let i = 0; i < 3; i++) {
@@ -249,7 +247,7 @@ export function scene(items) {
                 blocked.add(k);
         }
     r(0, 0, W * T, 10, shadow);
-    for (const x of [25, 118, 258, 351, 444, 580, 675, 790, 934])
+    for (const x of [25, 118, 258, 351, 444, 580, 675, 808, 952])
         windowArt(c, x, -29);
     function wall(x, y, w, h) {
         p(x * T, y * T - 8, w * T, h * T + 8, '#635875');
@@ -349,16 +347,14 @@ export function scene(items) {
         glass(x, 8, w, 1);
     openDoor(4, 8, 2);
     openDoor(15, 8, 3, true);
-    openDoor(26, 8, 3);
-    for (const x of [10, 26])
-        glass(x, 11, 1, 9);
-    for (const [x, w] of [[0, 4], [6, 4], [11, 1], [14, 9], [25, 1], [27, 1], [30, 2]])
+    openDoor(26, 8, 3, true);
+    glass(10, 11, 1, 9);
+    for (const [x, w] of [[0, 4], [6, 4], [11, 1], [14, 14], [30, 2]])
         glass(x, 11, w, 1);
     openDoor(4, 11, 2);
     openDoor(12, 11, 2);
-    openDoor(23, 11, 2);
     openDoor(28, 11, 2);
-    plaque(444, 274, 'SALA DE EQUIPO');
+    plaque(492, 274, 'SALA DE EQUIPO');
     // Boardroom: ten chairs, camera, wall display, microphones and tablets.
     rug(18, 45, 204, 120, '#425775', '#7ca4bb');
     screen(65, 7, 110, 37);
@@ -441,23 +437,23 @@ export function scene(items) {
     r(385, 78, 22, 5, '#c7af91');
     r(340, 92, 112, 2, '#e1a95e');
     plaque(396, 181, 'DIRECCIÓN', true);
-    // The upstairs desks open onto a shared vestibule.
-    glass(27, 0, 1, 6);
-    for (const [x, y] of studioStations) {
-        rug((x - 1) * T + 2, (y - 2) * T + 4, 68, 95, '#616987', '#a6b0d1');
-        add(x, y - 1, 'workstation');
-    }
-    // Two rows of desks share an aisle and two entrances.
+    // The two small studios become one vice-presidential office.
+    rug(556, 34, 204, 140, '#56475f', '#e6b977');
+    rug(591, 46, 132, 110, '#514058', '#b98265');
+    add(24, 1, 'books');
+    add(30, 2, 'lamp');
+    add(30, 6, 'plant');
+    add(26, 3, 'workstation');
+    sofa(24, 6, 2, '#326e70');
+    p(634, 122, 28, 25, '#553b4b', '#d4a662');
+    r(638, 126, 20, 13, '#98634c');
+    plaque(648, 181, 'VICEPRESIDENCIA', true);
+    // Five evenly spaced desks per row fill the enlarged team room.
     for (const y of [304, 400]) {
-        rug(265, y, 352, 55, '#575d7c', '#9daac7');
+        rug(265, y, 480, 55, '#575d7c', '#9daac7');
     }
-    for (const [x, y] of teamStations)
+    for (const [x, y] of stations)
         add(x, y - 1, 'workstation');
-    for (const x of [24, 28]) {
-        screen(x * T, 13, 72, 32);
-        block(x, 1, 3);
-    }
-    plaque(660, 180, 'ESTUDIO');
     // Game lounge: TV and console, two arcade cabinets, darts and billiards.
     rug(12, 302, 215, 164, '#54456e', '#b982b3');
     block(1, 13, 4, 1);
@@ -513,60 +509,55 @@ export function scene(items) {
     r(130, 437, 80, 2, '#ffd7a3');
     c.restore();
     plaque(51, 274, 'SALA DE JUEGOS');
-    // Small espresso bar and table for two.
-    block(28, 13, 3);
-    p(672, 308, 72, 26, '#896259');
-    r(674, 310, 68, 11, '#ffdea8');
-    add(28, 13, 'coffee');
-    r(713, 311, 15, 7, '#faf1db');
-    r(715, 312, 11, 2, '#b66a40');
-    for (const x of [28, 30])
-        add(x, 16, 'chair');
-    block(29, 16);
-    p(694, 383, 28, 24, '#966453');
-    p(694, 380, 28, 23, '#edb37c');
-    for (const x of [699, 710]) {
-        p(x, 386, 7, 8, '#fff4d7');
-        r(x + 1, 387, 5, 3, '#6a433b');
-    }
-    p(684, 295, 49, 12, '#42303a');
-    text(c, 'CAFÉ', 708, 304, '#ffd5a1');
-    for (let i = 0; i < 3; i++) {
-        r(696 + i * 7, 306, 5, 6, '#ffe7c0');
-        r(696 + i * 7, 307, 5, 1, '#875849');
-    }
-    plaque(729, 274, 'CAFETERÍA');
-    // Executive wing: a vice-presidential suite and three offices ready for future hires.
-    wall(31, 0, 1, 8);
-    wall(31, 12, 1, 8);
+    // The old vice-presidential suite is now the café; the other offices stay free.
+    wall(31, 0, 1, 9);
+    wall(31, 11, 1, 9);
     wall(37, 0, 1, 9);
-    wall(37, 12, 1, 8);
+    wall(37, 11, 1, 9);
     for (const x of [32, 38]) {
         glass(x, 8, 2, 1);
-        openDoor(x + 2, 8, 2, x === 32);
-        glass(x + 4, 8, 1, 1);
+        openDoor(x + 2, 8, 2);
+        glass(x + 4, 8, x === 38 ? 3 : 1, 1);
         glass(x, 11, 2, 1);
         openDoor(x + 2, 11, 2);
-        glass(x + 4, 11, 1, 1);
+        glass(x + 4, 11, x === 38 ? 3 : 1, 1);
     }
-    for (const [x, title] of [[35, 'VICEPRESIDENCIA'], [41, 'DESPACHO LIBRE']]) {
-        rug((x - 3) * T + 4, 37, 110, 135, x === 35 ? '#57506c' : '#58627d', x === 35 ? '#e4b979' : '#9db5d0');
-        plaque(x * T, 180, title, x === 35);
-        add(x - 2, 1, 'books');
-        add(x + 1, 2, 'lamp');
-        add(x - 2, 6, 'plant');
-        add(x - 2, 3, 'workstation');
-        p(x * T - 14, 127, 28, 21, '#54445b', x === 35 ? '#d9aa67' : '#889ab8');
-        r(x * T - 10, 131, 20, 10, x === 35 ? '#9b6150' : '#6f83a3');
+    block(33, 2, 3);
+    p(790, 46, 74, 26, '#875a50');
+    r(793, 49, 68, 12, '#ffdea8');
+    add(33, 2, 'coffee');
+    block(33, 4, 3, 2);
+    p(790, 103, 76, 45, '#754a41');
+    p(794, 107, 68, 34, '#e5af7a', '#f7d8a4');
+    for (const x of [804, 828, 850]) {
+        p(x, 116, 9, 8, '#fff1d2');
+        r(x + 2, 118, 5, 3, '#b67e59');
     }
+    for (const x of [32, 36])
+        for (const y of [4, 5])
+            add(x, y, 'chair');
+    plaque(840, 180, 'CAFETERÍA');
+    rug(916, 37, 158, 135, '#58627d', '#9db5d0');
+    plaque(984, 180, 'DESPACHO LIBRE');
+    add(39, 1, 'books');
+    add(43, 2, 'lamp');
+    add(39, 6, 'plant');
+    add(40, 3, 'workstation');
+    p(970, 127, 28, 21, '#54445b', '#889ab8');
+    r(974, 131, 20, 10, '#6f83a3');
     for (const x of [35, 41]) {
-        rug((x - 3) * T + 4, 302, 110, 164, '#55516f', '#a8a0c5');
-        plaque(x * T, 274, 'DESPACHO LIBRE');
-        add(x - 2, 14, 'workstation');
+        const center = x === 35 ? 828 : 984;
+        rug((x - 3) * T + 4, 302, x === 41 ? 158 : 110, 164, '#55516f', '#a8a0c5');
+        plaque(center, 274, 'DESPACHO LIBRE');
+        add(x === 35 ? 33 : 40, 14, x === 35 ? 'officeDesk' : 'workstation');
         add(x - 2, 17, 'books');
-        add(x + 1, 17, 'plant');
-        p(x * T - 14, 388, 28, 21, '#52445c', '#8d99bc');
-        r(x * T - 10, 392, 20, 10, '#687aa0');
+        add(x === 35 ? 36 : 43, 17, 'plant');
+        p(center - 14, 388, 28, 21, '#52445c', '#8d99bc');
+        r(center - 10, 392, 20, 10, '#687aa0');
+    }
+    for (const [top, height] of [[-30, 246], [258, 222]]) {
+        r(W * T - 6, top, 6, height, '#514560');
+        r(W * T - 6, top + 2, 2, height - 4, '#ac9caf');
     }
     for (const [k, v] of paint) {
         if (['tile', 'wood', 'carpet', 'empty'].includes(v))
@@ -577,7 +568,12 @@ export function scene(items) {
     for (const [k, v] of props) {
         const [x, y] = point(k);
         blocked.add(k);
-        if (v === 'workstation') {
+        if (v === 'officeDesk') {
+            desk(c, x * T + 12, y * T, 48);
+            blocked.add(k + 1);
+            blocked.add(k + 2);
+        }
+        else if (v === 'workstation') {
             const width = paint.has(k + 1) ? 24 : 48;
             desk(c, x * T, y * T, width);
             if (width === 48)
