@@ -113,7 +113,9 @@ function windowArt(c:Ctx,x:number,y:number){
   box(c,x+1,y+29,62,3,'#f4c38b');
 }
 export const isExecutive=(x:number,y:number)=>x>=10&&x<=22&&y<=8;
-export const stations=[[25,5],[29,5],[12,15],[16,15],[20,15],[24,15]];
+const studioStations=[[25,5],[29,5]];
+const teamStations=[14,18].flatMap(y=>[11,15,19,23].map(x=>[x,y]));
+export const stations=[...studioStations,...teamStations];
 const index=(x:number,y:number)=>x+y*W;
 export const destinations=[index(5,15),index(5,6),index(29,15),index(16,7),index(4,17)];
 const point=(k:number)=>[k%W,Math.floor(k/W)];
@@ -163,6 +165,24 @@ export function scene(items:Item[]){
     }
     r(X,Y+h*T,w*T,4,shadow);
   }
+  function openDoor(x:number,y:number,tiles:number,brass=false){
+    const left=x*T,top=y*T,width=tiles*T;
+    const frame=brass?'#daab64':'#627b91';
+    const highlight=brass?'#ffe1a0':'#bde6eb';
+    r(left,top,width,T,'#747689');
+    r(left,top+T-5,width,5,'#4e4b65');
+    r(left+5,top+T-5,width-10,2,highlight);
+    for(const jamb of [left,left+width-5]){
+      p(jamb,top-6,5,T+6,frame);
+      r(jamb+1,top-5,3,3,highlight);
+      r(jamb+1,top+T-8,3,2,highlight);
+    }
+    // Park the glass leaves against the jambs to show an open passage.
+    for(const leaf of [left+5,left+width-11]){
+      p(leaf,top-3,6,16,'#7daabc',frame);
+      r(leaf+1,top-2,2,11,highlight);
+    }
+  }
   function plaque(x:number,y:number,title:string,gold=false){
     const width=title.length*6+14;
     p(x-width/2,y-8,width,16,'#282638',gold?'#f5cb76':'#787995');
@@ -195,14 +215,17 @@ export function scene(items:Item[]){
     for(let x=10;x<W*T;x+=48)r(x,y,5,2,'#f1c992');
   }
   for(const x of [10,22])wall(x,0,1,9);
-  for(const [x,w] of [[0,4],[6,4],[11,4],[18,4],[23,3],[28,4]])glass(x,8,w,1);
-  for(const x of [10,14,18,22,26])glass(x,11,1,9);
-  glass(0,11,4,1);glass(6,11,4,1);
-  glass(27,11,2,1);glass(30,11,2,1);
-  for(const x of [12,16,20,24]){
-    glass(x-1,11,1,1);glass(x+1,11,1,1);
-    plaque(x*T+12,278,'0'+((x-8)/4));
-  }
+  for(const [x,w] of [[0,4],[6,4],[11,4],[18,4],[23,3],[29,3]])glass(x,8,w,1);
+  openDoor(4,8,2);
+  openDoor(15,8,3,true);
+  openDoor(26,8,3);
+  for(const x of [10,26])glass(x,11,1,9);
+  for(const [x,w] of [[0,4],[6,4],[11,1],[14,9],[25,1],[27,1],[30,2]])glass(x,11,w,1);
+  openDoor(4,11,2);
+  openDoor(12,11,2);
+  openDoor(23,11,2);
+  openDoor(28,11,2);
+  plaque(444,274,'SALA DE EQUIPO');
   // Boardroom: ten chairs, camera, wall display, microphones and tablets.
   rug(18,45,204,120,'#425775','#7ca4bb');
   screen(65,7,110,37);block(2,1,6);
@@ -218,7 +241,7 @@ export function scene(items:Item[]){
     for(const y of [78,98]){p(x,y,13,9,'#354460');r(x+2,y+2,9,4,'#83cef0')}
     p(x+3,89,6,7,'#414057');r(x+4,90,3,2,'#5fe9b6');
   }
-  plaque(120,197,'REUNIONES');
+  plaque(120,178,'REUNIONES');
 
   // Executive suite, with a walnut desk, brass trim and matching visitor sofas.
   rug(282,32,228,143,'#713850','#ffca78');
@@ -246,25 +269,22 @@ export function scene(items:Item[]){
     r(x+11,69,3,5,ink);r(x+5,74,15,2,ink);
   }
   r(385,78,22,5,'#c7af91');r(340,92,112,2,'#e1a95e');
-  plaque(396,197,'DIRECCIÓN',true);
+  plaque(396,181,'DIRECCIÓN',true);
 
-  // Two workstations in the studio, four private offices below the gallery.
+  // The upstairs desks open onto a shared vestibule.
   glass(27,0,1,6);
-  for(const [x,y] of stations){
+  for(const [x,y] of studioStations){
     rug((x-1)*T+2,(y-2)*T+4,68,95,'#616987','#a6b0d1');
     add(x,y-1,'workstation');
-    if(y>10){
-      add(x-1,18,'lamp');
-      const X=(x+1)*T;
-      block(x+1,18);p(X,424,21,30,'#353953');
-      for(let j=0;j<3;j++){
-        p(X+2,427+j*8,17,7,'#515775');r(X+4,430+j*8,7,1,ink);
-        r(X+14,429+j*8,3,2,j===1?'#eabb62':'#6ff3cd');
-      }
-    }
   }
+
+  // Two rows of desks share an aisle and two entrances.
+  for(const y of [304,400]){
+    rug(265,y,352,55,'#575d7c','#9daac7');
+  }
+  for(const [x,y] of teamStations)add(x,y-1,'workstation');
   for(const x of [24,28]){screen(x*T,13,72,32);block(x,1,3)}
-  plaque(648,197,'ESTUDIO');
+  plaque(660,180,'ESTUDIO');
 
   // Game lounge: TV and console, two arcade cabinets, darts and billiards.
   rug(12,302,215,164,'#54456e','#b982b3');
@@ -289,7 +309,7 @@ export function scene(items:Item[]){
   for(const [i,col] of ['#ffda63','#f3675f','#5378ee','#fff5dc','#f99132',ink].entries()){
     r(182+i%2*6,399+i*3,5,5,col);r(183+i%2*6,400+i*3,1,1,'#fff');
   }
-  r(146,405,5,5,'#fffbdd');r(130,437,80,2,'#ffd7a3');c.restore();plaque(120,278,'SALA DE JUEGOS');
+  r(146,405,5,5,'#fffbdd');r(130,437,80,2,'#ffd7a3');c.restore();plaque(51,274,'SALA DE JUEGOS');
 
   // Small espresso bar and table for two.
   block(28,13,3);p(672,308,72,26,'#896259');r(674,310,68,11,'#ffdea8');
@@ -299,7 +319,7 @@ export function scene(items:Item[]){
   for(const x of [699,710]){p(x,386,7,8,'#fff4d7');r(x+1,387,5,3,'#6a433b')}
   p(684,295,49,12,'#42303a');text(c,'CAFÉ',708,304,'#ffd5a1');
   for(let i=0;i<3;i++){r(696+i*7,306,5,6,'#ffe7c0');r(696+i*7,307,5,1,'#875849')}
-  plaque(708,278,'CAFETERÍA');
+  plaque(729,274,'CAFETERÍA');
   for(const [k,v] of paint){
     if(['tile','wood','carpet','empty'].includes(v))props.delete(k);else props.set(k,v);
   }
@@ -393,7 +413,7 @@ export class OfficeView{
     const old=this.people;
     const places=new Set();
     this.people=[{id:'ceo',avatar:10,name:user,auto:false},...o.agents].map((a,i)=>{
-      const [x,y]=i===0?[16,5]:stations[i-1]||[7+(i-7),10];
+      const [x,y]=i===0?[16,5]:stations[i-1]||[i-stations.length+7,10];
       let home=index(x,y);
       if(i>0)while(this.map.blocked.has(home)||places.has(home))home=(home+1)%(W*H);
       places.add(home);

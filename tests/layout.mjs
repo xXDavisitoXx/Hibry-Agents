@@ -6,6 +6,14 @@ test('La planta permite acceder a las zonas comunes desde cada puesto',()=>{
   const context={fillRect(){},fillText(){},save(){},restore(){},translate(){}};
   globalThis.document={createElement:()=>({getContext:()=>context})};
   const {blocked}=scene([]);
+  const teamStations=stations.filter(([,y])=>y>11);
+  assert.equal(teamStations.length,8);
+  assert.equal(new Set(teamStations.map(([x,y])=>y*32+x)).size,8);
+  for(const [x,y] of teamStations){
+    for(const door of [11*32+12,11*32+23]){
+      assert.equal(path(y*32+x,door,blocked).at(-1),door);
+    }
+  }
   for(const [x,y] of [[16,5], ...stations]){
     const home=y*32+x;
     assert(!blocked.has(home));
