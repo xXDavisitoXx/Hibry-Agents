@@ -1,6 +1,21 @@
 use crate::{Error, Result, providers::Provider, random};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::path::Path;
+
+pub fn workspace_path(value: &str) -> Result<String> {
+    if value.len() > 4096 || value.chars().any(char::is_control) || !Path::new(value).is_absolute() {
+        return Err(Error::bad("Introduce una ruta absoluta de workspace"));
+    }
+    let path = std::fs::canonicalize(value)
+        .map_err(|_| Error::bad("La carpeta del workspace no existe o no es accesible"))?;
+    if !path.is_dir() {
+        return Err(Error::bad("El workspace debe ser una carpeta"));
+    }
+    path.to_str()
+        .map(str::to_owned)
+        .ok_or(Error::bad("La ruta del workspace debe ser texto UTF-8"))
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Agent {
@@ -14,6 +29,8 @@ pub struct Agent {
     pub model: String,
     pub auto: bool,
     pub limit: u32,
+    #[serde(default)]
+    pub workspace: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -52,6 +69,8 @@ pub struct Item {
 #[derive(Serialize, Deserialize)]
 pub struct Office {
     pub name: String,
+    #[serde(default)]
+    pub workspace: String,
     pub agents: Vec<Agent>,
     pub tasks: Vec<Task>,
     pub items: Vec<Item>,
@@ -92,6 +111,9 @@ pub enum Edit {
     Rename {
         name: String,
     },
+    Workspace {
+        workspace: String,
+    },
 }
 
 pub fn valid(s: &str, n: usize) -> bool {
@@ -99,7 +121,7 @@ pub fn valid(s: &str, n: usize) -> bool {
 }
 
 impl Office {
-    pub fn new(name: String) -> Result<Self> {
+    pub fn new(name: String, workspace: String) -> Result<Self> {
         if !valid(&name, 60) {
             return Err(Error::bad("Nombre de proyecto inválido"));
         }
@@ -123,10 +145,12 @@ impl Office {
             model: "Qwen3.5-9B-Q5_K_M".into(),
             auto: false,
             limit: 1024,
+            workspace: None,
         })
         .collect();
         Ok(Self {
             name,
+            workspace: workspace_path(&workspace)?,
             agents,
             tasks: vec![],
             items: vec![],
@@ -142,6 +166,7 @@ impl Office {
                 }
                 self.name = name;
             }
+            Edit::Workspace { workspace } => self.workspace = workspace_path(&workspace)?,
             Edit::Save { mut agent } => {
                 if !valid(&agent.name, 40)
                     || !valid(&agent.role, 240)
@@ -151,6 +176,10 @@ impl Office {
                 {
                     return Err(Error::bad("Revisa el perfil y el límite de salida"));
                 }
+                agent.workspace = agent.workspace
+                    .as_deref()
+                    .map(workspace_path)
+                    .transpose()?;
                 if agent.id.is_empty() {
                     if self.agents.len() >= 24 {
                         return Err(Error::bad("Máximo de 24 agentes"));
