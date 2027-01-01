@@ -144,6 +144,13 @@ function furniture(c, kind, x, y) {
         case 'desk':
             desk(c, 0, 0, 24);
             break;
+        case 'workstation':
+        case 'officeDesk':
+            desk(c, 0, 0, 48);
+            break;
+        case 'meetingTable':
+            desk(c, 0, 0, 48, 'meeting');
+            break;
         case 'coffee':
             p(0, 0, 24, 21, '#8e5d52');
             r(1, 1, 22, 8, '#ffdea8');
@@ -152,8 +159,39 @@ function furniture(c, kind, x, y) {
             r(9, 0, 6, 4, '#fff2dd');
             r(7, -9, 4, 2, '#f76462');
             break;
+        case 'sofa': p(0, -5, 24, 27, '#347a83'); r(3, -3, 18, 4, '#75abb0'); p(2, 7, 20, 13, '#52969a'); r(1, 8, 4, 12, '#285c68'); r(19, 8, 4, 12, '#285c68'); break;
+        case 'cabinet': p(1, -12, 22, 34, '#805244'); r(3, -10, 18, 3, '#c98e65'); r(3, 3, 18, 2, '#c98e65'); r(10, -6, 2, 6, '#e3bf87'); r(10, 9, 2, 6, '#e3bf87'); break;
+        case 'sideTable': p(2, 4, 20, 8, '#bb805b'); r(4, 12, 3, 10, '#68453d'); r(17, 12, 3, 10, '#68453d'); r(9, 1, 6, 4, '#f2d5a5'); break;
+        case 'fridge': p(3, -14, 18, 36, '#b7c8cf'); r(4, 1, 16, 2, '#637889'); r(16, -9, 2, 7, '#687988'); r(16, 6, 2, 8, '#687988'); break;
+        case 'microwave': p(2, 0, 20, 20, '#b5b6bf'); p(4, 3, 13, 11, '#42566b'); r(18, 5, 2, 2, '#eab16d'); r(18, 10, 2, 2, '#eab16d'); break;
+        case 'counter': p(0, -2, 24, 24, '#86584b'); r(1, -1, 22, 7, '#e1ad7d'); r(4, 11, 2, 6, '#dab083'); r(16, 11, 2, 6, '#dab083'); break;
+        case 'tv': p(1, -10, 22, 22, '#36364e'); p(3, -8, 18, 16, '#54749e'); r(5, -6, 14, 4, '#9cc0dc'); r(8, 12, 8, 4, '#4e4c5f'); break;
+        case 'camera': p(6, 0, 13, 12, '#46475f'); r(8, 3, 9, 5, '#8bc5d5'); r(11, 12, 3, 8, '#52546d'); break;
+        case 'tablet': p(4, 1, 16, 19, '#4d526b'); p(6, 3, 12, 13, '#6faec3'); r(11, 17, 2, 2, '#d7e5df'); break;
+        case 'console': p(3, 5, 18, 14, '#52516b'); r(6, 8, 12, 3, '#9dc5dd'); r(7, 14, 3, 2, '#f1ba67'); r(15, 14, 3, 2, '#70d6b4'); break;
+        case 'dartboard': p(2, -8, 20, 29, '#654957'); p(5, -4, 14, 15, '#e5c494'); p(7, -2, 10, 11, '#aa4a54'); p(10, 1, 4, 5, '#4a8f80'); break;
+        case 'cup': p(5, 3, 14, 17, '#e8e3d8'); r(19, 5, 4, 8, '#e8e3d8'); r(7, 4, 10, 3, '#a16c53'); break;
+        case 'arcade': p(2, -13, 20, 35, '#45405c'); p(4, -9, 16, 16, '#293b56'); r(5, -8, 14, 3, '#e4909b'); r(8, 10, 3, 3, '#f4cb70'); r(15, 10, 3, 3, '#67d5bf'); break;
+        case 'billiards': p(0, 0, 24, 21, '#83503e'); p(2, 2, 20, 15, '#2b8a65'); r(7, 7, 3, 3, '#f6d46e'); r(14, 10, 3, 3, '#f4eeee'); break;
+        case 'glass': p(1, -8, 22, 30, '#647890'); p(3, -6, 18, 24, '#91bdcd'); r(5, -4, 3, 19, '#c8e8ec'); break;
+        case 'window': p(1, -8, 22, 30, '#647890'); p(3, -6, 18, 24, '#8dbbd4'); r(3, 5, 18, 2, '#4f6b85'); r(11, -6, 2, 24, '#4f6b85'); break;
+        case 'door': p(0, -8, 24, 30, '#867d8b'); p(4, -5, 16, 24, '#90bbcb'); r(5, -4, 3, 21, '#d7e8e8'); break;
+        case 'rug': p(1, 1, 22, 21, '#654c72', '#ad8aa5'); p(4, 4, 16, 15, '#806285', '#d2a4ac'); break;
     }
     c.restore();
+}
+export function objectPreview(kind) {
+    const canvas = document.createElement('canvas'); canvas.width = 72; canvas.height = 48;
+    const c = canvas.getContext('2d');
+    if (['wood', 'tile', 'carpet'].includes(kind)) {
+        const color = kind === 'wood' ? '#d9976f' : kind === 'tile' ? '#c2b9b7' : '#9294ab';
+        panel(c, 22, 12, 28, 24, color);
+        if (kind === 'wood') box(c, 22, 23, 28, 2, '#ad7459');
+        else for (const [x, y] of [[26, 16], [39, 27]]) box(c, x, y, 5, 2, '#ffffff55');
+    } else if (kind === 'empty' || kind === 'restore') {
+        text(c, kind === 'empty' ? '⌫' : '↶', 36, 32, '#f6f7fb', 27);
+    } else furniture(c, kind, kind === 'workstation' || kind === 'officeDesk' || kind === 'meetingTable' ? 12 : 24, 25);
+    return canvas;
 }
 function desk(c, x, y, w, style = 'desk') {
     c.save();
@@ -227,7 +265,7 @@ export function scene(items) {
     for (let y = 0; y < H; y++)
         for (let x = 0; x < W; x++) {
             const k = index(x, y), mode = paint.get(k);
-            const floor = ['wood', 'tile', 'carpet'].includes(mode ?? '') ? mode : (x >= 32 && x <= 36 && y <= 8 ? 'tile' : x >= 38 && (y <= 8 || y >= 12) ? 'carpet' : isExecutive(x, y) || x >= 23 && y <= 8 || x < 10 && y >= 12 || x >= 32 && y >= 12 ? 'wood' : 'carpet');
+            const floor = ['wood', 'tile', 'carpet', 'rug'].includes(mode ?? '') ? mode : (x >= 32 && x <= 36 && y <= 8 ? 'tile' : x >= 38 && (y <= 8 || y >= 12) ? 'carpet' : isExecutive(x, y) || x >= 23 && y <= 8 || x < 10 && y >= 12 || x >= 32 && y >= 12 ? 'wood' : 'carpet');
             const X = x * T, Y = y * T;
             if (floor === 'wood') {
                 for (let i = 0; i < 3; i++) {
@@ -235,6 +273,10 @@ export function scene(items) {
                     r(X, Y + i * 8, 24, 7, choose(['#d9976f', '#d69269', '#de9e70'], x + y + i));
                     r(X + (y + i) % 2 * 12, Y + i * 8, 1, 7, '#ba8268');
                 }
+            }
+            else if (floor === 'rug') {
+                p(X, Y, 24, 24, '#654c72', '#ad8aa5');
+                p(X + 3, Y + 3, 18, 18, '#806285', '#d2a4ac');
             }
             else {
                 const pale = floor === 'tile';
@@ -560,22 +602,22 @@ export function scene(items) {
         r(W * T - 6, top + 2, 2, height - 4, '#ac9caf');
     }
     for (const [k, v] of paint) {
-        if (['tile', 'wood', 'carpet', 'empty'].includes(v))
+        if (['tile', 'wood', 'carpet', 'rug', 'empty'].includes(v))
             props.delete(k);
         else
             props.set(k, v);
     }
     for (const [k, v] of props) {
         const [x, y] = point(k);
-        blocked.add(k);
+        if (v === 'door' && x > 0 && x < W - 1 && y > 0 && y < H - 1) blocked.delete(k); else blocked.add(k);
         if (v === 'officeDesk') {
             desk(c, x * T + 12, y * T, 48);
             blocked.add(k + 1);
             blocked.add(k + 2);
         }
-        else if (v === 'workstation') {
+        else if (v === 'workstation' || v === 'meetingTable') {
             const width = paint.has(k + 1) ? 24 : 48;
-            desk(c, x * T, y * T, width);
+            desk(c, x * T, y * T, width, v === 'meetingTable' ? 'meeting' : 'desk');
             if (width === 48)
                 blocked.add(k + 1);
         }

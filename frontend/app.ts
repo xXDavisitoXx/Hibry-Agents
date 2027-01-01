@@ -1,11 +1,11 @@
-import {OfficeView,portrait,isExecutive,OFFICE_WIDTH,OFFICE_HEIGHT} from './office.js';
+import {OfficeView,portrait,objectPreview,isExecutive,OFFICE_WIDTH,OFFICE_HEIGHT} from './office.js';
 import type {Office,Agent,Edit,Session,Provider,Item,Task} from './types.js';
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls=''){
  const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;
 }
 const by=(id:string)=>document.getElementById(id)!;
 const side=by('side'), board=by('board'),dialog=by('dialog') as HTMLDialogElement;
-const projects=by('projects') as HTMLSelectElement,tool=by('tool') as HTMLSelectElement;
+const projects=by('projects') as HTMLSelectElement;
 let session:Session,office:Office,project=0,controller:AbortController,notice:number;
 function notify(msg:string){
  const box=by('toast');clearTimeout(notice);box.hidden=false;box.textContent=msg;
@@ -240,7 +240,37 @@ by('addProject').onclick=()=>{
 by('pause').onclick=()=>change({op:'pause',paused:!office.paused});
 by('plus').onclick=()=>view.scale(1.2);by('minus').onclick=()=>view.scale(1/1.2);by('reset').onclick=()=>view.scale(0);
 let drafts:Item[][]=[],initial='';
-for(const [kind,name] of Object.entries({plant:'Planta',books:'Estantería',lamp:'Lámpara',chair:'Silla',box:'Caja',desk:'Escritorio',wall:'Muro',wood:'Madera',tile:'Baldosa',carpet:'Moqueta',empty:'Borrar',restore:'Restaurar'}))tool.add(new Option(name,kind));
+const catalog=[
+ {name:'Muebles',items:[['desk','Escritorio'],['workstation','Puesto de trabajo'],['officeDesk','Mesa de despacho'],['meetingTable','Mesa de reuniones'],['chair','Silla'],['sofa','Sofá'],['books','Estantería'],['cabinet','Armario'],['sideTable','Mesa auxiliar'],['box','Caja']]},
+ {name:'Electrodomésticos',items:[['coffee','Cafetera'],['fridge','Frigorífico'],['microwave','Microondas'],['counter','Encimera'],['cup','Taza']]},
+ {name:'Ocio y tecnología',items:[['tv','Pantalla'],['camera','Cámara'],['tablet','Tableta'],['console','Consola'],['arcade','Máquina recreativa'],['billiards','Billar'],['dartboard','Diana']]},
+ {name:'Decoración',items:[['plant','Planta'],['lamp','Lámpara']]},
+ {name:'Suelo',items:[['wood','Madera'],['tile','Baldosa'],['carpet','Moqueta'],['rug','Alfombra']]},
+ {name:'Paredes',items:[['wall','Muro'],['glass','Cristal'],['window','Ventana'],['door','Puerta']]},
+ {name:'Edición',items:[['empty','Borrar objeto'],['restore','Restaurar original']]},
+] as const;
+let category=0,selectedTool='desk';
+function renderPalette(){
+ const categories=by('categories'),palette=by('palette');categories.replaceChildren();palette.replaceChildren();
+ catalog.forEach((group,i)=>{
+  const b=button(group.name,()=>{category=i;selectedTool=group.items[0][0];renderPalette()},i===category?'active':'');
+  b.setAttribute('aria-pressed',String(i===category));categories.append(b);
+ });
+ for(const [kind,name] of catalog[category].items){
+  const b=button('',()=>{
+   selectedTool=kind;
+   palette.querySelectorAll<HTMLButtonElement>('button').forEach(option=>{
+    const active=option.dataset.kind===kind;option.classList.toggle('active',active);option.setAttribute('aria-pressed',String(active));
+   });
+   by('selectedTool').textContent='Seleccionado: '+name;
+  },kind===selectedTool?'active':'');
+  b.dataset.kind=kind;
+  b.append(objectPreview(kind),el('span',name));b.title=name;b.setAttribute('aria-label',name);
+  b.setAttribute('aria-pressed',String(kind===selectedTool));palette.append(b);
+ }
+ by('selectedTool').textContent='Seleccionado: '+(palette.querySelector('button.active')?.textContent||'');
+}
+renderPalette();
 function editing(on:boolean){
  view.edit=on;by('editor').hidden=!on;by('officeControls').hidden=on;
  if(on){initial=JSON.stringify(office.items);drafts=[office.items.filter(i=>!isExecutive(i.x,i.y))];notify('Selecciona un objeto y pulsa en la cuadrícula. Despacho del CEO reservado.')}
@@ -249,8 +279,11 @@ function editing(on:boolean){
 }
 function paint(x:number,y:number){
  if(x<0||x>=OFFICE_WIDTH||y<0||y>=OFFICE_HEIGHT||isExecutive(x,y))return;
+ const width=selectedTool==='officeDesk'?3:['workstation','meetingTable'].includes(selectedTool)?2:1;
+ if(x+width>OFFICE_WIDTH||Array.from({length:width},(_,dx)=>x+dx).some(px=>isExecutive(px,y)))return notify('Este objeto no cabe en esa zona');
  const items=drafts.at(-1)!.filter(i=>i.x!==x||i.y!==y);
- if(tool.value!=='restore')items.push({x,y,kind:tool.value});
+ if(items.some(i=>i.y===y&&x<i.x+(i.kind==='officeDesk'?3:['workstation','meetingTable'].includes(i.kind)?2:1)&&i.x<x+width))return notify('Ya hay otro objeto en esas casillas');
+ if(selectedTool!=='restore')items.push({x,y,kind:selectedTool});
  if(items.length>200)return notify('Máximo de 200 cambios por escenario');
  drafts.push(items);view.setLayout(items);view.draw();
 }

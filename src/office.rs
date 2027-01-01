@@ -187,9 +187,16 @@ impl Office {
                 let mut positions = HashSet::new();
                 if items.len() > 200
                     || items.iter().any(|i| {
+                        let width = match i.kind.as_str() {
+                            "officeDesk" => 3,
+                            "workstation" | "meetingTable" => 2,
+                            _ => 1,
+                        };
                         i.x >= 45
                             || i.y >= 20
-                            || ((10..=22).contains(&i.x) && i.y <= 8)
+                            || i.x as usize + width > 45
+                            || (i.y <= 8
+                                && (0..width).any(|dx| (10..=22).contains(&(i.x + dx as u8))))
                             || !matches!(
                                 i.kind.as_str(),
                                 "plant"
@@ -214,13 +221,19 @@ impl Office {
                                     | "counter"
                                     | "coffee"
                                     | "tv"
+                                    | "camera"
+                                    | "tablet"
+                                    | "console"
+                                    | "dartboard"
+                                    | "cup"
                                     | "arcade"
                                     | "billiards"
                                     | "glass"
+                                    | "window"
                                     | "door"
                                     | "rug"
                             )
-                            || !positions.insert((i.x, i.y))
+                            || !(0..width).all(|dx| positions.insert((i.x + dx as u8, i.y)))
                     })
                 {
                     return Err(Error::bad("Distribución inválida o zona del CEO reservada"));
@@ -335,6 +348,44 @@ mod tests {
         }
         assert!(office.edit(layout(44, 15)).is_ok());
         assert!(office.edit(layout(45, 15)).is_err());
+    }
+
+    #[test]
+    fn new_catalog_objects_respect_multi_tile_footprints() {
+        let mut office = Office::new("Test".into()).unwrap();
+        let layout = |items| Edit::Layout { items };
+        let item = |x, y, kind: &str| Item {
+            x,
+            y,
+            kind: kind.into(),
+        };
+        assert!(
+            office
+                .edit(layout(vec![
+                    item(1, 2, "fridge"),
+                    item(4, 2, "glass"),
+                    item(6, 2, "rug")
+                ]))
+                .is_ok()
+        );
+        assert!(
+            office
+                .edit(layout(vec![item(9, 2, "workstation")]))
+                .is_err()
+        );
+        assert!(
+            office
+                .edit(layout(vec![item(43, 15, "officeDesk")]))
+                .is_err()
+        );
+        assert!(
+            office
+                .edit(layout(vec![
+                    item(30, 15, "meetingTable"),
+                    item(31, 15, "chair")
+                ]))
+                .is_err()
+        );
     }
 
     #[test]
