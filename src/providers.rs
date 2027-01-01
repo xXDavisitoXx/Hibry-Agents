@@ -137,6 +137,15 @@ impl Engines {
         } else {
             self.client.get(url).timeout(Duration::from_secs(6))
         };
+        if connection.is_some_and(|c| {
+            Url::parse(&c.url)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_owned))
+                .as_deref()
+                == Some("api.anthropic.com")
+        }) {
+            req = req.header("anthropic-version", "2026-10-21");
+        }
         if let Some(token) = connection
             .map(|c| c.api_key.as_str())
             .filter(|s| !s.is_empty())

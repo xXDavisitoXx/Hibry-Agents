@@ -83,13 +83,15 @@ async function refreshHealth(c:Connection){
 function connectionForm(c:Connection={id:'',name:'',kind:'ollama',url:'http://127.0.0.1:11434/api'}){
  modal(c.id?'Editar proveedor':'Nuevo proveedor');
  const name=field('Nombre',c.name),kind=el('select'),url=field('URL base',c.url),key=field('Clave API','','password');
- for(const [value,title] of [['ollama','Ollama local'],['llama','llama.cpp local'],['api','API compatible con Chat Completions']])kind.add(new Option(title,value));
- kind.value=c.kind;
- const defaults:Record<Provider,string>={ollama:'http://127.0.0.1:11434/api',llama:'http://127.0.0.1:8080/v1',api:'https://example.com/v1'};
- kind.onchange=()=>{if(!c.id||url.value===defaults[c.kind])url.value=defaults[kind.value as Provider]};
- key.autocomplete='new-password';key.required=false;key.placeholder=c.id?'Dejar en blanco para conservar':'Opcional';
+ const presets=[['ollama','Ollama local','ollama','http://127.0.0.1:11434/api'],['llama','llama.cpp local','llama','http://127.0.0.1:8080/v1'],['openai','OpenAI','api','https://api.openai.com/v1'],['claude','Claude · API directa','api','https://api.anthropic.com/v1'],['gemini','Google Gemini · API directa','api','https://generativelanguage.googleapis.com/v1beta/openai'],['deepseek','DeepSeek · API directa','api','https://api.deepseek.com'],['glm','GLM · Z.AI','api','https://api.z.ai/api/paas/v4'],['alibaba','Alibaba Qwen · Model Studio','api','https://dashscope-intl.aliyuncs.com/compatible-mode/v1'],['openrouter','OpenRouter','api','https://openrouter.ai/api/v1'],['nebius','Nebius Token Factory','api','https://api.tokenfactory.nebius.com/v1'],['together','Together AI','api','https://api.together.ai/v1'],['groq','Groq','api','https://api.groq.com/openai/v1'],['fireworks','Fireworks AI','api','https://api.fireworks.ai/inference/v1'],['mistral','Mistral AI','api','https://api.mistral.ai/v1'],['meta','Meta Llama · vía OpenRouter','api','https://openrouter.ai/api/v1'],['custom','Otra API compatible','api','https://example.com/v1']] as const;
+ for(const [value,title] of presets)kind.add(new Option(title,value));
+ kind.value=presets.find(([,title,type,address])=>title===c.name&&type===c.kind&&address===c.url)?.[0]||presets.find(([, ,type,address])=>type===c.kind&&address===c.url)?.[0]||(c.kind==='api'?'custom':c.kind);
+ kind.onchange=()=>{const selected=presets.find(([value])=>value===kind.value)!;url.value=selected[3];if(!c.id||!name.value.trim())name.value=selected[1]};
+ key.autocomplete='new-password';key.required=false;key.placeholder=c.id?'Dejar en blanco para conservar':kind.value==='ollama'||kind.value==='llama'?'Opcional para LLM local':'Introduce tu clave API';
+ kind.addEventListener('change',()=>{key.placeholder=kind.value==='ollama'||kind.value==='llama'?'Opcional para LLM local':'Introduce tu clave API'});
  form(dialog,'Guardar conexión',async()=>{
-  await api('connections',{id:c.id,name:name.value.trim(),kind:kind.value,url:url.value.trim(),api_key:key.value});
+  const selected=presets.find(([value])=>value===kind.value)!;
+  await api('connections',{id:c.id,name:name.value.trim(),kind:selected[2],url:url.value.trim(),api_key:key.value});
   connections=await api<Connection[]>('connections');dialog.close();renderSide();
   const saved=connections.find(x=>x.id===c.id)||connections.at(-1);if(saved)void refreshHealth(saved);
  },label('Nombre',name),label('Tipo',kind),label('URL base',url),label('Clave API',key));
