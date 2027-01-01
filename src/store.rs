@@ -2,7 +2,7 @@ use crate::{
     Error, Result,
     office::{Agent, Edit, Item, Office, Status},
     providers::Output,
-    providers::Provider,
+    providers::{Connection as ProviderConnection, Provider},
     random,
 };
 use rusqlite::{Connection, params};
@@ -58,14 +58,118 @@ struct AgentConfig {
     model: String,
     auto: bool,
     limit: u32,
+    #[serde(default)]
+    connection: String,
 }
 
 impl Store {
+    pub fn connections(&self, user: &User) -> Result<Vec<ProviderConnection>> {
+        let rows = self
+            .db
+            .prepare(
+                "SELECT id,name,kind,url,api_key FROM connections WHERE owner=?1 ORDER BY rowid",
+            )?
+            .query_map([&user.name], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.into_iter()
+            .map(|(id, name, kind, url, api_key)| {
+                Ok(ProviderConnection {
+                    id,
+                    name,
+                    kind: serde_json::from_str(&kind)?,
+                    url,
+                    api_key,
+                })
+            })
+            .collect()
+    }
+    pub fn connection(&self, user: &User, id: &str) -> Result<ProviderConnection> {
+        self.connections(user)?
+            .into_iter()
+            .find(|c| c.id == id)
+            .ok_or(Error::bad("Conexión desconocida"))
+    }
+    pub fn job_connection(&self, project: i64, id: &str) -> Result<Option<ProviderConnection>> {
+        if id.is_empty() {
+            return Ok(None);
+        }
+        let owner: String =
+            self.db
+                .query_row("SELECT owner FROM projects WHERE id=?1", [project], |r| {
+                    r.get(0)
+                })?;
+        self.connection(
+            &User {
+                name: owner,
+                admin: false,
+            },
+            id,
+        )
+        .map(Some)
+    }
+    pub fn save_connection(
+        &mut self,
+        user: &User,
+        mut c: ProviderConnection,
+    ) -> Result<ProviderConnection> {
+        if c.id.is_empty() {
+            if self.connections(user)?.len() >= 30 {
+                return Err(Error::bad("Máximo de 30 conexiones"));
+            }
+            c.id = random();
+        } else {
+            let old = self.connection(user, &c.id)?;
+            if old.kind != c.kind {
+                for (project, _) in self.projects(user)? {
+                    if self
+                        .load(project)?
+                        .agents
+                        .iter()
+                        .any(|a| a.connection == c.id)
+                    {
+                        return Err(Error::bad("Desasigna la conexión antes de cambiar su tipo"));
+                    }
+                }
+            }
+            if c.api_key.is_empty() {
+                c.api_key = old.api_key;
+            }
+        }
+        c.validate()?;
+        self.db.execute("INSERT INTO connections(id,owner,name,kind,url,api_key) VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,url=excluded.url,api_key=excluded.api_key WHERE owner=excluded.owner",
+            params![c.id,user.name,c.name,serde_json::to_string(&c.kind)?,c.url,c.api_key])?;
+        Ok(c)
+    }
+    pub fn remove_connection(&mut self, user: &User, id: &str) -> Result<()> {
+        for (project, _) in self.projects(user)? {
+            let office = self.load(project)?;
+            if office.agents.iter().any(|a| a.connection == id) {
+                return Err(Error::bad("La conexión está asignada a un agente"));
+            }
+        }
+        if self.db.execute(
+            "DELETE FROM connections WHERE id=?1 AND owner=?2",
+            params![id, user.name],
+        )? == 0
+        {
+            return Err(Error::bad("Conexión desconocida"));
+        }
+        Ok(())
+    }
     pub fn open(db: Connection) -> Result<Self> {
         db.execute_batch("PRAGMA foreign_keys=ON;
             CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY,hash TEXT NOT NULL,admin INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(name),name TEXT NOT NULL,body TEXT NOT NULL,ready INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY,listen TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS connections(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(name),name TEXT NOT NULL,kind TEXT NOT NULL,url TEXT NOT NULL,api_key TEXT NOT NULL DEFAULT '');
             INSERT OR IGNORE INTO settings VALUES(1,'127.0.0.1:8443');")?;
         let empty = db.query_row("SELECT NOT EXISTS(SELECT 1 FROM users)", [], |r| {
             r.get::<_, bool>(0)
@@ -184,6 +288,7 @@ impl Store {
                             model: a.model,
                             auto: a.auto,
                             limit: a.limit,
+                            connection: a.connection,
                         })
                         .collect(),
                 })
@@ -216,6 +321,15 @@ impl Store {
             office.agents.clear();
             office.edit(Edit::Layout { items: entry.items })?;
             for a in entry.agents {
+                let connection = if a.connection.is_empty()
+                    || self
+                        .connection(user, &a.connection)
+                        .is_ok_and(|c| c.kind == a.provider)
+                {
+                    a.connection
+                } else {
+                    String::new()
+                };
                 office.edit(Edit::Save {
                     agent: Agent {
                         id: String::new(),
@@ -226,6 +340,7 @@ impl Store {
                         model: a.model,
                         auto: a.auto,
                         limit: a.limit,
+                        connection,
                     },
                 })?;
             }
@@ -331,6 +446,48 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connection_is_private_and_cannot_be_removed_while_assigned() {
+        let mut store = Store::open(Connection::open_in_memory().unwrap()).unwrap();
+        let user = User {
+            name: "admin".into(),
+            admin: true,
+        };
+        store.create_user(&user, "hash".into()).unwrap();
+        let c = store
+            .save_connection(
+                &user,
+                ProviderConnection {
+                    id: String::new(),
+                    name: "Ollama principal".into(),
+                    kind: Provider::Ollama,
+                    url: "http://127.0.0.1:11434/api".into(),
+                    api_key: "secret".into(),
+                },
+            )
+            .unwrap();
+        assert!(!serde_json::to_string(&c).unwrap().contains("secret"));
+        let project = store.projects(&user).unwrap()[0].0;
+        let mut office = store.access(&user, project).unwrap();
+        let mut agent = office.agents[0].clone();
+        agent.provider = Provider::Ollama;
+        agent.connection = c.id.clone();
+        office.edit(Edit::Save { agent }).unwrap();
+        store.save(project, &mut office).unwrap();
+        assert!(store.remove_connection(&user, &c.id).is_err());
+        assert!(
+            store
+                .save_connection(
+                    &user,
+                    ProviderConnection {
+                        kind: Provider::Llama,
+                        ..c
+                    }
+                )
+                .is_err()
+        );
+    }
 
     #[test]
     fn configuration_round_trip_keeps_profiles_and_layout_without_tasks() {

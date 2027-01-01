@@ -1,5 +1,5 @@
 import {OfficeView,portrait,objectPreview,isExecutive,OFFICE_WIDTH,OFFICE_HEIGHT} from './office.js';
-import type {Office,Agent,Edit,Session,Provider,Item,Task} from './types.js';
+import type {Office,Agent,Edit,Session,Provider,Connection,Item,Task} from './types.js';
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls=''){
  const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;
 }
@@ -7,6 +7,8 @@ const by=(id:string)=>document.getElementById(id)!;
 const side=by('side'), board=by('board'),dialog=by('dialog') as HTMLDialogElement;
 const projects=by('projects') as HTMLSelectElement;
 let session:Session,office:Office,project=0,controller:AbortController,notice:number;
+let connections:Connection[]=[],sideTab:'agents'|'providers'='agents';
+const health=new Map<string,'checking'|'ok'|'empty'|'error'>();
 function notify(msg:string){
  const box=by('toast');clearTimeout(notice);box.hidden=false;box.textContent=msg;
  notice=setTimeout(()=>box.hidden=true,4500);
@@ -45,7 +47,7 @@ async function api<T>(url:string,body?:object,signal?:AbortSignal):Promise<T>{
  }
  return data;
 }
-const base:Agent={id:'',name:'',avatar:0,role:'Asistente',provider:'llama',model:'Qwen3.5-9B-Q5_K_M',limit:1024,auto:false};
+const base:Agent={id:'',name:'',avatar:0,role:'Asistente',provider:'llama',connection:'',model:'Qwen3.5-9B-Q5_K_M',limit:1024,auto:false};
 const view=new OfficeView(by('scene') as HTMLCanvasElement,id=>menu(id),paint);
 function credentials(target:HTMLElement,create=false){
  const name=field('Usuario'),password=field('Contraseña','','password'),code=field('Código de la consola');
@@ -68,7 +70,33 @@ async function init(){
  by('logout').hidden=false;
  for(const key of ['officeControls','nav'])by(key).hidden=false;
  for(const [id,name] of session.projects)projects.add(new Option(name,String(id)));
+ connections=await api<Connection[]>('connections');
  await openProject(Number(projects.value));
+ setInterval(()=>{if(sideTab==='providers')for(const c of connections)void refreshHealth(c)},30000);
+}
+async function refreshHealth(c:Connection){
+ health.set(c.id,'checking');if(sideTab==='providers')renderSide();
+ try{const models=await api<unknown[]>('models/'+c.id);health.set(c.id,models.length?'ok':'empty')}
+ catch{health.set(c.id,'error')}
+ if(sideTab==='providers')renderSide();
+}
+function connectionForm(c:Connection={id:'',name:'',kind:'ollama',url:'http://127.0.0.1:11434/api'}){
+ modal(c.id?'Editar proveedor':'Nuevo proveedor');
+ const name=field('Nombre',c.name),kind=el('select'),url=field('URL base',c.url),key=field('Clave API','','password');
+ for(const [value,title] of [['ollama','Ollama local'],['llama','llama.cpp local'],['api','API compatible con Chat Completions']])kind.add(new Option(title,value));
+ kind.value=c.kind;
+ const defaults:Record<Provider,string>={ollama:'http://127.0.0.1:11434/api',llama:'http://127.0.0.1:8080/v1',api:'https://example.com/v1'};
+ kind.onchange=()=>{if(!c.id||url.value===defaults[c.kind])url.value=defaults[kind.value as Provider]};
+ key.autocomplete='new-password';key.required=false;key.placeholder=c.id?'Dejar en blanco para conservar':'Opcional';
+ form(dialog,'Guardar conexión',async()=>{
+  await api('connections',{id:c.id,name:name.value.trim(),kind:kind.value,url:url.value.trim(),api_key:key.value});
+  connections=await api<Connection[]>('connections');dialog.close();renderSide();
+  const saved=connections.find(x=>x.id===c.id)||connections.at(-1);if(saved)void refreshHealth(saved);
+ },label('Nombre',name),label('Tipo',kind),label('URL base',url),label('Clave API',key));
+ if(c.id)dialog.append(button('Eliminar conexión',async()=>{
+  if(!confirm('¿Eliminar esta conexión?'))return;
+  try{await api('connections/'+c.id,{});connections=await api<Connection[]>('connections');health.delete(c.id);dialog.close();renderSide()}catch(e){report(e)}
+ },'danger'));
 }
 async function openProject(id:number){
  const result=await api<Office>('projects/'+id);
@@ -95,9 +123,33 @@ async function change(edit:Edit,revision=office.revision){
 function render(){
  view.sync(office,session.user!.name);
  by('pause').textContent=office.paused?'Reanudar cola':'Pausar cola';
+ renderSide();
+ if(!board.hidden)tasks();
+}
+function renderSide(){
+ const tabs=el('div','','side-tabs');
+ for(const [id,title] of [['agents','Agentes'],['providers','Proveedores']] as const){
+  const b=button(title,()=>{sideTab=id;renderSide();if(id==='providers')for(const c of connections)void refreshHealth(c)},id===sideTab?'active':'');
+  b.setAttribute('aria-pressed',String(id===sideTab));tabs.append(b);
+ }
+ side.replaceChildren(tabs);
+ if(sideTab==='providers'){
+  const head=row(el('h2','Proveedores · '+connections.length),button('＋ Conexión',()=>connectionForm()));head.className='bar';side.append(head);
+  if(!connections.length)side.append(el('p','Crea una conexión local o una API para asignarla a tus agentes.'));
+  for(const c of connections){
+   const state=health.get(c.id)||'checking';
+   const b=button('',()=>connectionForm(c),'provider-card');
+   const dot=el('span','','status-dot '+state);dot.setAttribute('aria-label',state==='ok'?'Conectado':state==='empty'?'Conectado sin modelos':state==='error'?'Sin conexión':'Comprobando');
+   const info=el('span',c.name);info.append(el('small',c.kind==='api'?'API':c.kind==='llama'?'llama.cpp':'Ollama'),el('small',c.url));
+   b.append(dot,info);side.append(b);
+  }
+  side.append(el('small','Verde: disponible · Amarillo: comprobando o sin modelos · Rojo: sin conexión'));
+  side.append(button('Comprobar conexiones',()=>{for(const c of connections)void refreshHealth(c)}));
+  return;
+ }
  const running=office.tasks.filter(t=>t.status==='running');
  const head=row(el('h2','Equipo · '+office.agents.length),button('＋ Agente',()=>profile()));head.className='bar';
- side.replaceChildren(head);
+ side.append(head);
  for(const a of office.agents){
   const b=button('',()=>menu(a.id),'person'),info=el('span',a.name);
   info.append(el('small',a.role.slice(0,30)));
@@ -107,7 +159,6 @@ function render(){
  }
  const total=office.tasks.reduce((n,t)=>n+(t.tokens??0),0);
  side.append(button('＋ Nueva tarea',()=>assign(),'primary'),el('div','','bar'),el('small',total.toLocaleString('es')+' tokens registrados · '+running.length+' en curso'),el('small','Clic derecho o pulsación larga sobre un personaje para ver opciones.'));
- if(!board.hidden)tasks();
 }
 function menu(id:string){
  if(view.edit)return;
@@ -131,7 +182,9 @@ function profile(a:Agent=base){
  }
  provider.add(new Option('llama.cpp · 8080','llama'));provider.add(new Option('Ollama · 11434','ollama'));
  if(session.api)provider.add(new Option('API · '+session.api,'api'));
- provider.value=a.provider;
+ for(const c of connections)provider.add(new Option(c.name+' · '+(c.kind==='api'?'API':c.kind),c.id));
+ provider.value=a.connection||a.provider;
+ if(!provider.value)provider.value='llama';
  async function discover(){
    const p=provider.value;models.replaceChildren(new Option('Buscando modelos…',''));
    try{
@@ -143,7 +196,7 @@ function profile(a:Agent=base){
    }catch{if(p===provider.value)models.replaceChildren(new Option('Sin conexión · introduce el modelo',''))}
  }
  provider.onchange=()=>{model.value='';void discover()};models.onchange=()=>{if(models.value)model.value=models.value};void discover();
- form(dialog,'Guardar agente',()=>change({op:'save',agent:{...a,name:name.value,role:role.value,provider:provider.value as Provider,model:model.value,avatar,limit:Number(limit.value)}}),
+ form(dialog,'Guardar agente',()=>change({op:'save',agent:{...a,name:name.value,role:role.value,provider:(connections.find(c=>c.id===provider.value)?.kind||provider.value) as Provider,connection:connections.some(c=>c.id===provider.value)?provider.value:'',model:model.value,avatar,limit:Number(limit.value)}}),
  avatars,label('Nombre',name),label('Rol e instrucciones',role),label('Proveedor',provider),models,label('Modelo',model),label('Máximo de tokens de salida por tarea',limit));
 }
 function assign(agent='',parent=''){
@@ -156,7 +209,7 @@ function assign(agent='',parent=''){
  for(const t of office.tasks)if(['pending','running','done'].includes(t.status))before.add(new Option(t.name+' · '+t.prompt.slice(0,42),t.id));
  before.value=parent;prompt.required=true;prompt.placeholder='Describe el resultado que necesitas…';
  manual.add(new Option('Autorizar inicio al estar lista','yes'));manual.add(new Option('Según el modo del agente','no'));
- function destination(){const a=office.agents[who.selectedIndex];dest.textContent=(a.provider==='api'?'Envío externo a '+session.api:a.provider==='llama'?'llama.cpp':'Ollama')+' · '+a.model+' · '+a.limit+' tokens de salida'}
+ function destination(){const a=office.agents[who.selectedIndex];const c=connections.find(c=>c.id===a.connection);dest.textContent=(c?.name||(a.provider==='api'?'Envío externo a '+session.api:a.provider==='llama'?'llama.cpp':'Ollama'))+' · '+a.model+' · '+a.limit+' tokens de salida'}
  who.onchange=destination;destination();
  form(dialog,'Asignar tarea',async()=>{
    await change({op:'assign',agent:who.value,prompt:prompt.value,parent:before.value||null,manual:manual.value==='yes'});notify('Tarea asignada. Consulta el tablero de tareas.');

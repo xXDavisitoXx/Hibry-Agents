@@ -12,6 +12,55 @@ pub enum Provider {
     Api,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Connection {
+    pub id: String,
+    pub name: String,
+    pub kind: Provider,
+    pub url: String,
+    #[serde(skip_serializing, default)]
+    pub api_key: String,
+}
+
+impl Connection {
+    pub fn validate(&self) -> Result<()> {
+        if self.name.trim().is_empty()
+            || self.name.len() > 60
+            || self.name.chars().any(char::is_control)
+        {
+            return Err(Error::bad("Nombre de conexión inválido"));
+        }
+        let url = Url::parse(&self.url).map_err(|_| Error::bad("URL de proveedor inválida"))?;
+        if url.host().is_none()
+            || url.query().is_some()
+            || url.fragment().is_some()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || self.api_key.len() > 4096
+        {
+            return Err(Error::bad("URL o clave de proveedor inválida"));
+        }
+        match self.kind {
+            Provider::Api if url.scheme() != "https" => {
+                return Err(Error::bad("La API requiere HTTPS"));
+            }
+            Provider::Llama | Provider::Ollama
+                if url.scheme() != "http"
+                    || !matches!(
+                        url.host_str(),
+                        Some("127.0.0.1" | "localhost" | "[::1]" | "::1")
+                    ) =>
+            {
+                return Err(Error::bad(
+                    "El proveedor local debe usar localhost por HTTP",
+                ));
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone)]
 pub struct Engines {
     client: Client,
@@ -53,16 +102,25 @@ impl Engines {
         self.api.as_ref()?.host_str()
     }
 
-    async fn request(&self, provider: Provider, payload: Option<Value>) -> Result<Value> {
+    async fn request(
+        &self,
+        provider: Provider,
+        connection: Option<&Connection>,
+        payload: Option<Value>,
+    ) -> Result<Value> {
         let (base, key) = match provider {
             Provider::Llama => ("http://127.0.0.1:8080/v1", "HYBRID_LLAMA_KEY"),
             Provider::Ollama => ("http://127.0.0.1:11434/api", "HYBRID_OLLAMA_KEY"),
             Provider::Api => (
-                self.api
-                    .as_ref()
-                    .ok_or(Error::bad("API desactivada"))?
-                    .as_str()
-                    .trim_end_matches('/'),
+                if connection.is_some() {
+                    ""
+                } else {
+                    self.api
+                        .as_ref()
+                        .ok_or(Error::bad("API desactivada"))?
+                        .as_str()
+                        .trim_end_matches('/')
+                },
                 "HYBRID_API_KEY",
             ),
         };
@@ -72,13 +130,21 @@ impl Engines {
             (_, true) => "chat/completions",
             (_, false) => "models",
         };
-        let url = format!("{base}/{path}");
+        let base = connection.map(|c| c.url.as_str()).unwrap_or(base);
+        let url = format!("{}/{path}", base.trim_end_matches('/'));
         let mut req = if let Some(body) = payload {
             self.client.post(url).json(&body)
         } else {
             self.client.get(url).timeout(Duration::from_secs(6))
         };
-        if let Ok(token) = env::var(key) {
+        if let Some(token) = connection
+            .map(|c| c.api_key.as_str())
+            .filter(|s| !s.is_empty())
+        {
+            req = req.bearer_auth(token);
+        } else if connection.is_none()
+            && let Ok(token) = env::var(key)
+        {
             req = req.bearer_auth(token);
         }
         let mut res = req.send().await.map_err(|e| {
@@ -107,8 +173,8 @@ impl Engines {
         serde_json::from_slice(&bytes).map_err(|_| Error::bad("Respuesta de modelo inválida"))
     }
 
-    pub async fn models(&self, p: Provider) -> Result<Vec<Value>> {
-        let body = self.request(p, None).await?;
+    pub async fn models(&self, p: Provider, connection: Option<&Connection>) -> Result<Vec<Value>> {
+        let body = self.request(p, connection, None).await?;
         let (list, id) = if p == Provider::Ollama {
             ("models", "name")
         } else {
@@ -127,6 +193,7 @@ impl Engines {
     pub async fn run(
         &self,
         p: Provider,
+        connection: Option<&Connection>,
         model: &str,
         role: &str,
         prompt: &str,
@@ -145,7 +212,7 @@ impl Engines {
             }
             Provider::Api => body["max_tokens"] = json!(limit),
         }
-        let res = self.request(p, Some(body)).await?;
+        let res = self.request(p, connection, Some(body)).await?;
         parse(p, &res)
     }
 }
@@ -185,6 +252,23 @@ fn parse(p: Provider, res: &Value) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn connection_urls_require_local_http_or_remote_https() {
+        let mut c = Connection {
+            id: String::new(),
+            name: "Local".into(),
+            kind: Provider::Ollama,
+            url: "http://127.0.0.1:11434/api".into(),
+            api_key: String::new(),
+        };
+        assert!(c.validate().is_ok());
+        c.url = "http://192.168.1.1:11434/api".into();
+        assert!(c.validate().is_err());
+        c.kind = Provider::Api;
+        assert!(c.validate().is_err());
+        c.url = "https://example.com/v1".into();
+        assert!(c.validate().is_ok());
+    }
     #[test]
     fn response_formats() {
         let llama = json!({"choices":[{"message":{"content":"Hola"}}],"usage":{"total_tokens":25}});

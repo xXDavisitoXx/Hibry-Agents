@@ -25,6 +25,8 @@ form>button,aside>button.primary{margin-top:20px;width:100%;padding:12px}
 #side.login{display:flex;flex-direction:column;justify-content:center;padding:36px}
 main:has(.login){grid-template-columns:min(420px,45vw) minmax(0,1fr)}
 .person{border:0;border-bottom:1px solid var(--line);width:100%;text-align:left;background:transparent;padding:12px 4px;gap:12px;border-radius:4px}
+.side-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding-bottom:12px}.side-tabs button{flex:1;background:transparent;border:0;color:var(--muted)}.side-tabs button.active{background:#243a39;color:var(--mint)}
+.provider-card{display:flex;align-items:center;gap:12px;width:100%;padding:12px 4px;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0}.provider-card>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}.provider-card small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.status-dot{flex:none;width:10px;height:10px;border-radius:50%;background:#f6cb68;box-shadow:0 0 0 3px #f6cb6822}.status-dot.ok{background:#79ecc5;box-shadow:0 0 0 3px #79ecc522}.status-dot.error{background:#ff8585;box-shadow:0 0 0 3px #ff858522}
 .person canvas{border-radius:8px;image-rendering:pixelated;width:40px}.person span{flex:1;overflow:hidden;text-overflow:ellipsis}.person small{font-weight:400}.person em{color:var(--muted);font:11px monospace}.person em.on{color:var(--mint)}
 .bar{justify-content:space-between;margin:18px 0;flex-wrap:wrap}.bar h2{margin:0}
 .row{flex-wrap:wrap}article{padding:18px;margin:14px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}pre{white-space:pre-wrap;font:inherit;color:#cdd5e6}article h3{margin-top:10px}

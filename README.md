@@ -35,6 +35,7 @@ The office is more than a dashboard: characters move around the 2D Canvas scene 
 - **Assign and track work:** create tasks, select an agent, add an optional dependency, and review status and output.
 - **Choose how work starts:** keep an agent manual or enable its autonomous mode for eligible queued tasks.
 - **Use the models you have:** connect llama.cpp, Ollama, or a configured Chat Completions-compatible HTTPS API.
+- **Manage providers:** create named local or HTTPS connections in the Proveedores tab, check their status, and assign them to agents. API keys are stored in the local SQLite database and are never returned by the API or configuration export.
 - **Organize by project:** create separate project offices with their own agents, tasks, and layouts.
 - **Move your configuration:** export your offices, layouts, and agent profiles as JSON, then import them as new offices. Task history is not included.
 - **Make the workspace yours:** edit the office scene and watch the team move through it.

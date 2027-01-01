@@ -9,6 +9,8 @@ pub struct Agent {
     pub role: String,
     pub avatar: u8,
     pub provider: Provider,
+    #[serde(default)]
+    pub connection: String,
     pub model: String,
     pub auto: bool,
     pub limit: u32,
@@ -117,6 +119,7 @@ impl Office {
             role: role.into(),
             avatar: i as u8,
             provider: Provider::Llama,
+            connection: String::new(),
             model: "Qwen3.5-9B-Q5_K_M".into(),
             auto: false,
             limit: 1024,
@@ -160,7 +163,9 @@ impl Office {
                         .iter_mut()
                         .find(|a| a.id == agent.id)
                         .ok_or(Error::bad("Agente desconocido"))?;
-                    if (old.provider != agent.provider || old.model != agent.model)
+                    if (old.provider != agent.provider
+                        || old.connection != agent.connection
+                        || old.model != agent.model)
                         && self
                             .tasks
                             .iter()

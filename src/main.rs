@@ -12,7 +12,7 @@ use axum::{
     routing::{get, post},
 };
 use office::{Edit, valid};
-use providers::{Engines, Provider};
+use providers::{Connection, Engines, Provider};
 use rand::{RngCore, rngs::OsRng};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -123,10 +123,22 @@ impl App {
                 };
                 self.changed();
                 let a = job.agent;
+                let connection = self
+                    .db({
+                        let id = a.connection.clone();
+                        let project = job.project;
+                        move |s| s.job_connection(project, &id)
+                    })
+                    .await;
                 let output = tokio::select! {
                     biased;
                     _=job.cancel=>continue,
-                    out=self.engines.run(a.provider,&a.model,&a.role,&job.prompt,a.limit)=>out
+                    out=async {
+                        match connection {
+                            Ok(c) => self.engines.run(a.provider,c.as_ref(),&a.model,&a.role,&job.prompt,a.limit).await,
+                            Err(e) => Err(e),
+                        }
+                    }=>out
                 };
                 if let Err(e) = self
                     .db(move |s| s.finish(job.project, job.id, output))
@@ -199,9 +211,23 @@ async fn edit(
 ) -> Result<Json<Value>> {
     if let Edit::Save { agent } = &c.edit
         && agent.provider == Provider::Api
+        && agent.connection.is_empty()
         && app.engines.api_host().is_none()
     {
         return Err(Error::bad("Configura HYBRID_API_URL primero"));
+    }
+    if let Edit::Save { agent } = &c.edit
+        && !agent.connection.is_empty()
+    {
+        let id = agent.connection.clone();
+        let kind = agent.provider;
+        app.with_user(&h, move |s, u| {
+            if s.connection(&u, &id)?.kind != kind {
+                return Err(Error::bad("El tipo de conexión no coincide"));
+            }
+            Ok(())
+        })
+        .await?;
     }
     let office = app
         .with_user(&h, move |s, u| {
@@ -284,10 +310,39 @@ async fn network(
 async fn models(
     State(app): State<App>,
     h: HeaderMap,
-    Path(p): Path<Provider>,
+    Path(id): Path<String>,
 ) -> Result<Json<Vec<Value>>> {
-    app.with_user(&h, |_, _| Ok(())).await?;
-    app.engines.models(p).await.map(Json)
+    let c = app
+        .with_user(&h, move |s, u| {
+            if let Ok(p) = serde_json::from_value::<Provider>(json!(id)) {
+                return Ok((p, None));
+            }
+            let c = s.connection(&u, &id)?;
+            Ok((c.kind, Some(c)))
+        })
+        .await?;
+    app.engines.models(c.0, c.1.as_ref()).await.map(Json)
+}
+
+async fn connections(State(app): State<App>, h: HeaderMap) -> Result<Json<Vec<Connection>>> {
+    app.with_user(&h, |s, u| s.connections(&u).map(Json)).await
+}
+async fn save_connection(
+    State(app): State<App>,
+    h: HeaderMap,
+    Json(c): Json<Connection>,
+) -> Result<Json<Connection>> {
+    app.with_user(&h, move |s, u| s.save_connection(&u, c).map(Json))
+        .await
+}
+async fn remove_connection(
+    State(app): State<App>,
+    h: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<StatusCode> {
+    app.with_user(&h, move |s, u| s.remove_connection(&u, &id))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn routes(app: App) -> Router {
@@ -297,6 +352,8 @@ fn routes(app: App) -> Router {
         .route("/api/network", post(network))
         .route("/api/config", get(export_config).post(import_config))
         .route("/api/models/{provider}", get(models))
+        .route("/api/connections", get(connections).post(save_connection))
+        .route("/api/connections/{id}", post(remove_connection))
         .route("/api/projects", post(create))
         .route("/api/projects/{id}", get(project).post(edit));
     for (path, mime, body) in [
