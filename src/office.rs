@@ -187,7 +187,7 @@ impl Office {
                 let mut positions = HashSet::new();
                 if items.len() > 200
                     || items.iter().any(|i| {
-                        i.x >= 32
+                        i.x >= 44
                             || i.y >= 20
                             || ((10..=22).contains(&i.x) && i.y <= 8)
                             || !matches!(
@@ -314,9 +314,10 @@ mod tests {
         for (x, y) in [(10, 0), (16, 5), (22, 8)] {
             assert!(office.edit(layout(x, y)).is_err());
         }
-        for (x, y) in [(3, 4), (9, 8), (23, 8), (16, 9)] {
+        for (x, y) in [(3, 4), (9, 8), (23, 8), (16, 9), (42, 15)] {
             assert!(office.edit(layout(x, y)).is_ok());
         }
+        assert!(office.edit(layout(44, 15)).is_err());
     }
 
     #[test]

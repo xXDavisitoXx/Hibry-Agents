@@ -1,4 +1,4 @@
-import { OfficeView, portrait, isExecutive } from './office.js';
+import { OfficeView, portrait, isExecutive, OFFICE_WIDTH, OFFICE_HEIGHT } from './office.js';
 function el(tag, text = '', cls = '') {
     const e = document.createElement(tag);
     e.className = cls;
@@ -333,7 +333,7 @@ function editing(on) {
     render();
 }
 function paint(x, y) {
-    if (x < 0 || x >= 32 || y < 0 || y >= 20 || isExecutive(x, y))
+    if (x < 0 || x >= OFFICE_WIDTH || y < 0 || y >= OFFICE_HEIGHT || isExecutive(x, y))
         return;
     const items = drafts.at(-1).filter(i => i.x !== x || i.y !== y);
     if (tool.value !== 'restore')

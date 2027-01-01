@@ -1,5 +1,6 @@
 // The world is drawn in integer pixels. Only the actors change between frames.
-const T = 24, W = 32, H = 20, ink = '#252238', shadow = '#33203a40';
+export const OFFICE_WIDTH = 44, OFFICE_HEIGHT = 20;
+const T = 24, W = OFFICE_WIDTH, H = OFFICE_HEIGHT, ink = '#252238', shadow = '#33203a40';
 const swatches = ['#bb97ff', '#49d6bd', '#ff948b', '#79b6ff', '#f2bf57', '#fc89bc', '#97ce75', '#65d5ed', '#cb83f3', '#ff9860', '#90aaff', '#71ddac'];
 const hair = ['#733c52', '#343045', '#a44d35', '#533344', '#362935', '#df9246', '#765037', '#49486b', '#5b3257', '#985254', '#494057', '#c47a43'];
 const skin = ['#ffcf9f', '#c98059', '#f6bb94', '#94503d', '#f3bb84', '#ffe0bb'];
@@ -207,8 +208,9 @@ export const isExecutive = (x, y) => x >= 10 && x <= 22 && y <= 8;
 const studioStations = [[25, 5], [29, 5]];
 const teamStations = [14, 18].flatMap(y => [11, 15, 19, 23].map(x => [x, y]));
 export const stations = [...studioStations, ...teamStations];
+export const executiveStations = [[35, 5], [41, 5], [35, 15], [41, 15]];
 const index = (x, y) => x + y * W;
-export const destinations = [index(5, 15), index(5, 6), index(29, 15), index(16, 7), index(4, 17)];
+export const destinations = [index(5, 15), index(5, 6), index(29, 15), index(16, 7), index(4, 17), ...executiveStations.map(([x, y]) => index(x, y))];
 const point = (k) => [k % W, Math.floor(k / W)];
 export function scene(items) {
     const canvas = document.createElement('canvas');
@@ -227,7 +229,7 @@ export function scene(items) {
     for (let y = 0; y < H; y++)
         for (let x = 0; x < W; x++) {
             const k = index(x, y), mode = paint.get(k);
-            const floor = ['wood', 'tile', 'carpet'].includes(mode ?? '') ? mode : (isExecutive(x, y) || x < 10 && y >= 12 ? 'wood' : x >= 27 && y >= 12 ? 'tile' : 'carpet');
+            const floor = ['wood', 'tile', 'carpet'].includes(mode ?? '') ? mode : (isExecutive(x, y) || x >= 32 && y <= 8 || x < 10 && y >= 12 || x >= 32 && y >= 12 ? 'wood' : x >= 27 && y >= 12 ? 'tile' : 'carpet');
             const X = x * T, Y = y * T;
             if (floor === 'wood') {
                 for (let i = 0; i < 3; i++) {
@@ -243,11 +245,11 @@ export function scene(items) {
                 r(X + 2, Y + 2, 5, 1, '#ffffff15');
                 r(X + 13, Y + 17, 4, 1, '#00000009');
             }
-            if (!y || !x || x === 31 || y === 19)
+            if (!y || !x || x === W - 1 || y === H - 1)
                 blocked.add(k);
         }
     r(0, 0, W * T, 10, shadow);
-    for (const x of [25, 118, 258, 351, 444, 580, 675])
+    for (const x of [25, 118, 258, 351, 444, 580, 675, 790, 934])
         windowArt(c, x, -29);
     function wall(x, y, w, h) {
         p(x * T, y * T - 8, w * T, h * T + 8, '#635875');
@@ -534,6 +536,38 @@ export function scene(items) {
         r(696 + i * 7, 307, 5, 1, '#875849');
     }
     plaque(729, 274, 'CAFETERÍA');
+    // Executive wing: a vice-presidential suite and three offices ready for future hires.
+    wall(31, 0, 1, 8);
+    wall(31, 12, 1, 8);
+    wall(37, 0, 1, 9);
+    wall(37, 12, 1, 8);
+    for (const x of [32, 38]) {
+        glass(x, 8, 2, 1);
+        openDoor(x + 2, 8, 2, x === 32);
+        glass(x + 4, 8, 1, 1);
+        glass(x, 11, 2, 1);
+        openDoor(x + 2, 11, 2);
+        glass(x + 4, 11, 1, 1);
+    }
+    for (const [x, title] of [[35, 'VICEPRESIDENCIA'], [41, 'DESPACHO LIBRE']]) {
+        rug((x - 3) * T + 4, 37, 110, 135, x === 35 ? '#57506c' : '#58627d', x === 35 ? '#e4b979' : '#9db5d0');
+        plaque(x * T, 180, title, x === 35);
+        add(x - 2, 1, 'books');
+        add(x + 1, 2, 'lamp');
+        add(x - 2, 6, 'plant');
+        add(x - 2, 3, 'workstation');
+        p(x * T - 14, 127, 28, 21, '#54445b', x === 35 ? '#d9aa67' : '#889ab8');
+        r(x * T - 10, 131, 20, 10, x === 35 ? '#9b6150' : '#6f83a3');
+    }
+    for (const x of [35, 41]) {
+        rug((x - 3) * T + 4, 302, 110, 164, '#55516f', '#a8a0c5');
+        plaque(x * T, 274, 'DESPACHO LIBRE');
+        add(x - 2, 14, 'workstation');
+        add(x - 2, 17, 'books');
+        add(x + 1, 17, 'plant');
+        p(x * T - 14, 388, 28, 21, '#52445c', '#8d99bc');
+        r(x * T - 10, 392, 20, 10, '#687aa0');
+    }
     for (const [k, v] of paint) {
         if (['tile', 'wood', 'carpet', 'empty'].includes(v))
             props.delete(k);
@@ -664,7 +698,7 @@ export class OfficeView {
         this.pan = [0, 0]; this.draw(); }
     transform() {
         const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
-        const s = Math.min((w - 24) / 792, (h - 24) / 536) * this.zoom;
+        const s = Math.min((w - 24) / (W * T + 24), (h - 24) / (H * T + 56)) * this.zoom;
         return [(w - W * T * s) / 2 + this.pan[0], (h - H * T * s) / 2 + 12 * s + this.pan[1], s];
     }
     setLayout(items) {
@@ -678,8 +712,12 @@ export class OfficeView {
             this.setLayout(o.items);
         const old = this.people;
         const places = new Set();
+        let vicePresidentAssigned = false, vacantOffice = 1;
         this.people = [{ id: 'ceo', avatar: 10, name: user, auto: false }, ...o.agents].map((a, i) => {
-            const [x, y] = i === 0 ? [16, 5] : stations[i - 1] || [i - stations.length + 7, 10];
+            const executive = i > 0 && 'role' in a && /vicepresiden|\bvp\b/i.test(a.role) && !vicePresidentAssigned;
+            if (executive)
+                vicePresidentAssigned = true;
+            const [x, y] = i === 0 ? [16, 5] : executive ? executiveStations[0] : stations[i - 1] || executiveStations[vacantOffice++] || [i - stations.length + 7, 10];
             let home = index(x, y);
             if (i > 0)
                 while (this.map.blocked.has(home) || places.has(home))

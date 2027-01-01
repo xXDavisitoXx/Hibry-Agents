@@ -1,4 +1,4 @@
-import {OfficeView,portrait,isExecutive} from './office.js';
+import {OfficeView,portrait,isExecutive,OFFICE_WIDTH,OFFICE_HEIGHT} from './office.js';
 import type {Office,Agent,Edit,Session,Provider,Item,Task} from './types.js';
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls=''){
  const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;
@@ -213,7 +213,7 @@ function editing(on:boolean){
  render();
 }
 function paint(x:number,y:number){
- if(x<0||x>=32||y<0||y>=20||isExecutive(x,y))return;
+ if(x<0||x>=OFFICE_WIDTH||y<0||y>=OFFICE_HEIGHT||isExecutive(x,y))return;
  const items=drafts.at(-1)!.filter(i=>i.x!==x||i.y!==y);
  if(tool.value!=='restore')items.push({x,y,kind:tool.value});
  if(items.length>200)return notify('Máximo de 200 cambios por escenario');
