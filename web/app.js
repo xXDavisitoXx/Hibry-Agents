@@ -104,6 +104,7 @@ async function init() {
         return;
     }
     by('identity').textContent = session.user.name + ' · CEO';
+    by('logout').hidden = false;
     for (const key of ['officeControls', 'nav'])
         by(key).hidden = false;
     for (const [id, name] of session.projects)
@@ -305,6 +306,15 @@ by('settings').onclick = () => {
         dialog.append(button('Crear usuario', () => { modal('Crear usuario'); credentials(dialog, true); }));
     }
     dialog.append(button('Cerrar sesión', async () => { await api('logout', {}); location.reload(); }, 'danger'));
+};
+by('logout').onclick = async () => {
+    try {
+        await api('logout', {});
+        location.reload();
+    }
+    catch (e) {
+        report(e);
+    }
 };
 projects.onchange = () => openProject(Number(projects.value));
 by('addProject').onclick = () => {
