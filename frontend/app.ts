@@ -65,7 +65,7 @@ async function init(){
    return;
  }
  by('identity').textContent=session.user.name+' · CEO';
- for(const key of ['tools','bottom','nav'])by(key).hidden=false;
+ for(const key of ['officeControls','nav'])by(key).hidden=false;
  for(const [id,name] of session.projects)projects.add(new Option(name,String(id)));
  await openProject(Number(projects.value));
 }
@@ -180,7 +180,8 @@ function tasks(){
 }
 function tab(show:boolean){
  if(view.edit)return;
- by('world').hidden=show;board.hidden=!show;by('office').classList.toggle('active',!show);by('tasks').classList.toggle('active',show);render();
+ by('world').hidden=show;board.hidden=!show;by('officeControls').hidden=show;
+ by('office').classList.toggle('active',!show);by('tasks').classList.toggle('active',show);render();
 }
 by('tasks').onclick=()=>tab(true);by('office').onclick=()=>tab(false);
 by('settings').onclick=()=>{
@@ -206,7 +207,7 @@ by('plus').onclick=()=>view.scale(1.2);by('minus').onclick=()=>view.scale(1/1.2)
 let drafts:Item[][]=[],initial='';
 for(const [kind,name] of Object.entries({plant:'Planta',books:'Estantería',lamp:'Lámpara',chair:'Silla',box:'Caja',desk:'Escritorio',wall:'Muro',wood:'Madera',tile:'Baldosa',carpet:'Moqueta',empty:'Borrar',restore:'Restaurar'}))tool.add(new Option(name,kind));
 function editing(on:boolean){
- view.edit=on;by('editor').hidden=!on;by('tools').hidden=by('bottom').hidden=on;
+ view.edit=on;by('editor').hidden=!on;by('officeControls').hidden=on;
  if(on){initial=JSON.stringify(office.items);drafts=[office.items.filter(i=>!isExecutive(i.x,i.y))];notify('Selecciona un objeto y pulsa en la cuadrícula. Despacho del CEO reservado.')}
  else view.setLayout(office.items);
  render();

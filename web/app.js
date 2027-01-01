@@ -104,7 +104,7 @@ async function init() {
         return;
     }
     by('identity').textContent = session.user.name + ' · CEO';
-    for (const key of ['tools', 'bottom', 'nav'])
+    for (const key of ['officeControls', 'nav'])
         by(key).hidden = false;
     for (const [id, name] of session.projects)
         projects.add(new Option(name, String(id)));
@@ -282,6 +282,7 @@ function tab(show) {
         return;
     by('world').hidden = show;
     board.hidden = !show;
+    by('officeControls').hidden = show;
     by('office').classList.toggle('active', !show);
     by('tasks').classList.toggle('active', show);
     render();
@@ -321,7 +322,7 @@ for (const [kind, name] of Object.entries({ plant: 'Planta', books: 'Estantería
 function editing(on) {
     view.edit = on;
     by('editor').hidden = !on;
-    by('tools').hidden = by('bottom').hidden = on;
+    by('officeControls').hidden = on;
     if (on) {
         initial = JSON.stringify(office.items);
         drafts = [office.items.filter(i => !isExecutive(i.x, i.y))];
