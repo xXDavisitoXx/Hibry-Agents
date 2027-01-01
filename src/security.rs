@@ -146,6 +146,8 @@ pub struct Credentials {
     name: String,
     password: String,
     #[serde(default)]
+    workspace: String,
+    #[serde(default)]
     code: String,
     #[serde(default)]
     create: bool,
@@ -160,6 +162,7 @@ pub async fn login(
     let Credentials {
         name,
         password,
+        workspace,
         code,
         create,
     } = data;
@@ -238,7 +241,7 @@ pub async fn login(
                 if initial && s.setup.is_none() {
                     return Err(Error::denied());
                 }
-                s.create_user(&user, hash)?;
+                s.create_user(&user, hash, workspace)?;
                 if create {
                     return Ok(None);
                 }

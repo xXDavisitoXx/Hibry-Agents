@@ -37,8 +37,9 @@ The office is more than a dashboard: characters move around the 2D Canvas scene 
 - **Use the models you have:** connect llama.cpp, Ollama, or a configured Chat Completions-compatible HTTPS API.
 - **Manage providers:** create named local or HTTPS connections in the Proveedores tab, check their status, and assign them to agents. API keys are stored in the local SQLite database and are never returned by the API or configuration export.
 - **Organize by project:** create separate project offices with their own agents, tasks, and layouts.
+- **Work with files:** assign an existing server-side folder to each office and optionally override it per agent. Agents can list folders and read or write text files there when their model supports tool calls.
 - **Move your configuration:** export your offices, layouts, and agent profiles as JSON, then import them as new offices. Task history is not included.
-- **Make the workspace yours:** edit the office scene and watch the team move through it.
+- **Customize the office scene:** edit the layout and watch the team move through it.
 - **Run it locally:** the Rust server serves the web app, uses SQLite for persistence, and provides HTTPS with a local certificate.
 
 ## Screenshots
@@ -89,6 +90,10 @@ cargo run --locked -- --localhost
 
 To change the local port on first setup, set `HYBRID_LOCAL_PORT` (default: `8443`).
 
+During account setup, select an existing server folder for the first office using the built-in folder explorer. The server prints the allowed workspace root at startup. By default, it creates a `workspaces` folder inside `HYBRID_DATA`; set `HYBRID_WORKSPACE_ROOT` to an existing folder if your offices need another location. All office and agent folders must be inside that root. Creating another office also opens the folder explorer. The **Workspace** button appears while editing the office and lets you change its folder. Agent profiles offer the same folder explorer for an optional override. Agents without an override use the current office folder. Imported configurations retain these paths, so the folders must exist inside the allowed root on the server where the configuration is imported. Older configurations without paths use the current office folder when imported.
+
+Agents can list up to 100 entries per operation and read or create or replace UTF-8 text files of up to 32 KB. Paths must be relative to the assigned folder; symbolic links are rejected. Each task allows up to eight file operations. Changes are written directly, and successful task results list the files written. The app does not execute commands, delete files, or create directories. Use a dedicated folder for each office if you want to limit what its agents can change.
+
 ## Connect a model provider
 
 Create or edit an agent in the app and select a provider and model.
@@ -107,7 +112,7 @@ export HYBRID_API_KEY="your-key"
 cargo run --locked
 ```
 
-Keep provider credentials in the server environment. When using the compatible API, task instructions and the selected prior delivery are sent to that external service. Local inference depends on your separately installed model server and its configuration.
+Keep provider credentials in the server environment. When using the compatible API, task instructions, the selected prior delivery, and any file contents the agent reads are sent to that external service. Local inference depends on your separately installed model server and its configuration. File operations require a provider and model that support tool calls; llama.cpp may need a tool-compatible chat template and `--jinja`.
 
 ## How it is built
 
@@ -156,6 +161,7 @@ Edit the TypeScript sources in `frontend/`. `npm run build` updates the compiled
 | Variable / option | Purpose |
 | --- | --- |
 | `HYBRID_DATA` | Selects the directory for the SQLite database, TLS certificate, and key. On Unix, use a private directory with mode `700`. |
+| `HYBRID_WORKSPACE_ROOT` | Optional existing directory containing all allowed office workspaces. Defaults to the `workspaces` folder inside `HYBRID_DATA`. |
 | `HYBRID_LOCAL_PORT` | Sets the localhost port during first setup; defaults to `8443`. |
 | `HYBRID_LLAMA_KEY` | Optional key sent to the local llama.cpp endpoint. |
 | `HYBRID_OLLAMA_KEY` | Optional key sent to the local Ollama endpoint. |
@@ -167,7 +173,7 @@ Task records and results are stored in SQLite without application-level encrypti
 
 ## Current scope
 
-Hybrid Agents is in early development. Task execution is currently a single-request queue, and each agent request has a configured output-token limit. Pausing prevents the next queued request from starting; cancellation may not stop work already processed by a provider. The project does not currently provide agent access to files or command execution. See [`docs/PLAN.md`](docs/PLAN.md) for the broader project plan and future ideas.
+Hybrid Agents is in early development. Task execution is currently a single-request queue, and each agent request has a configured output-token limit. Pausing prevents the next queued request from starting; cancellation may not stop work already processed by a provider. Agents can read and write bounded text files in their workspace but cannot execute commands. If a task fails after a file write, the file may already have changed; inspect the workspace before retrying. See [`docs/PLAN.md`](docs/PLAN.md) for the broader project plan and future ideas.
 
 ## Contributing
 

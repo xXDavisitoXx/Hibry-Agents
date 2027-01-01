@@ -3,10 +3,11 @@ mod office;
 mod providers;
 mod security;
 mod store;
+mod workspace;
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, Path, Query, State},
+    extract::{ConnectInfo, DefaultBodyLimit, Path, Query, State},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -135,7 +136,7 @@ impl App {
                     _=job.cancel=>continue,
                     out=async {
                         match connection {
-                            Ok(c) => self.engines.run(a.provider,c.as_ref(),&a.model,&a.role,&job.prompt,a.limit).await,
+                            Ok(c) => self.engines.run(&a,c.as_ref(),&job.prompt).await,
                             Err(e) => Err(e),
                         }
                     }=>out
@@ -164,6 +165,26 @@ async fn session(State(app): State<App>, h: HeaderMap) -> Result<Json<Value>> {
         Ok(Json(
             json!({"user":user,"projects":s.projects(&user)?,"listen":listen,"api":api}),
         ))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct BrowseWorkspace {
+    path: Option<String>,
+}
+async fn browse_workspaces(
+    State(app): State<App>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    h: HeaderMap,
+    Query(q): Query<BrowseWorkspace>,
+) -> Result<Json<Value>> {
+    let token = security::token(&h);
+    app.db(move |s| {
+        if s.auth(&token).is_err() && !(s.setup.is_some() && addr.ip().is_loopback()) {
+            return Err(Error::auth());
+        }
+        workspace::browse(q.path.as_deref()).map(Json)
     })
     .await
 }
@@ -251,14 +272,17 @@ async fn edit(
 #[derive(Deserialize)]
 struct NewProject {
     name: String,
+    workspace: String,
 }
 async fn create(
     State(app): State<App>,
     h: HeaderMap,
     Json(data): Json<NewProject>,
 ) -> Result<Json<i64>> {
-    app.with_user(&h, move |s, u| s.create(&u, data.name).map(Json))
-        .await
+    app.with_user(&h, move |s, u| {
+        s.create(&u, data.name, data.workspace).map(Json)
+    })
+    .await
 }
 
 async fn export_config(State(app): State<App>, h: HeaderMap) -> Result<Json<Configuration>> {
@@ -355,6 +379,7 @@ fn routes(app: App) -> Router {
         .route("/api/connections", get(connections).post(save_connection))
         .route("/api/connections/{id}", post(remove_connection))
         .route("/api/projects", post(create))
+        .route("/api/workspaces", get(browse_workspaces))
         .route("/api/projects/{id}", get(project).post(edit));
     for (path, mime, body) in [
         (
@@ -387,6 +412,7 @@ fn routes(app: App) -> Router {
 #[tokio::main(worker_threads = 2)]
 async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let dir = security::directory()?;
+    let workspace_root = office::configure_workspace_root(&dir)?;
     let lock = std::fs::File::create(dir.join("server.lock"))?;
     lock.try_lock()
         .map_err(|_| "Ya hay otra instancia usando este directorio")?;
@@ -407,6 +433,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         println!("Código de alta inicial: {code}")
     }
     println!("Hybrid-Agents · https://{listen}");
+    println!("Raíz de workspaces: {}", workspace_root.display());
     let app = App {
         store: Arc::new(Mutex::new(store)),
         engines: Engines::new()?,

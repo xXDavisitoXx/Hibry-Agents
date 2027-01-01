@@ -1,4 +1,4 @@
-use crate::{Error, Result};
+use crate::{Error, Result, office::Agent, workspace::Workspace};
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -201,16 +201,34 @@ impl Engines {
 
     pub async fn run(
         &self,
-        p: Provider,
+        agent: &Agent,
         connection: Option<&Connection>,
-        model: &str,
-        role: &str,
         prompt: &str,
-        limit: u32,
     ) -> Result<Output> {
+        let p = agent.provider;
+        let model = &agent.model;
+        let role = &agent.role;
+        let limit = agent.limit;
+        let workspace = agent
+            .workspace
+            .as_deref()
+            .map(Workspace::open)
+            .transpose()?;
+        let access = if workspace.is_some() {
+            "Puedes listar, leer y escribir archivos de texto dentro del workspace asignado mediante las herramientas. Usa rutas relativas. Las escrituras se aplican directamente; comprueba el contenido antes de reemplazar un archivo."
+        } else {
+            "No tienes acceso a archivos ni herramientas."
+        };
         let mut body = json!({"model":model,"stream":false,"messages":[
-            {"role":"system","content":format!("Tu función en el equipo es {role}. Responde con el resultado de la tarea en el idioma del usuario. No tienes acceso a archivos ni herramientas.")},
+            {"role":"system","content":format!("Tu función en el equipo es {role}. Responde con el resultado de la tarea en el idioma del usuario. {access}")},
             {"role":"user","content":prompt}]});
+        if workspace.is_some() {
+            body["tools"] = json!([
+                {"type":"function","function":{"name":"list_files","description":"Lista hasta 100 entradas de una carpeta del workspace. Usa una ruta relativa o una cadena vacía para la raíz.","parameters":{"type":"object","properties":{"directory":{"type":"string"}},"required":["directory"]}}},
+                {"type":"function","function":{"name":"read_file","description":"Lee un archivo de texto UTF-8 de hasta 32 KB dentro del workspace. Usa una ruta relativa.","parameters":{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}}},
+                {"type":"function","function":{"name":"write_file","description":"Crea o reemplaza directamente un archivo de texto UTF-8 de hasta 32 KB dentro del workspace. Usa una ruta relativa y una carpeta existente.","parameters":{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}}}
+            ]);
+        }
         match p {
             Provider::Ollama => {
                 body["options"] = json!({"num_predict":limit});
@@ -221,8 +239,144 @@ impl Engines {
             }
             Provider::Api => body["max_tokens"] = json!(limit),
         }
-        let res = self.request(p, connection, Some(body)).await?;
-        parse(p, &res)
+        let mut used = 0;
+        let mut used_output = 0u32;
+        let mut tokens = Some(0u64);
+        let mut modified = Vec::<String>::new();
+        loop {
+            let res = self
+                .request(p, connection, Some(body.clone()))
+                .await
+                .map_err(|e| {
+                    if modified.is_empty() {
+                        e
+                    } else {
+                        Error::bad(
+                            "La tarea falló después de escribir archivos; revisa el workspace",
+                        )
+                    }
+                })?;
+            let message = if p == Provider::Ollama {
+                &res["message"]
+            } else {
+                &res["choices"][0]["message"]
+            };
+            if let Some(n) = if p == Provider::Ollama {
+                res["prompt_eval_count"]
+                    .as_u64()
+                    .zip(res["eval_count"].as_u64())
+                    .and_then(|(a, b)| a.checked_add(b))
+            } else {
+                res.pointer("/usage/total_tokens").and_then(Value::as_u64)
+            } {
+                tokens = tokens.and_then(|total| total.checked_add(n));
+            } else {
+                tokens = None;
+            }
+            let calls = message["tool_calls"]
+                .as_array()
+                .filter(|calls| !calls.is_empty());
+            let generated = if p == Provider::Ollama {
+                res["eval_count"].as_u64()
+            } else {
+                res.pointer("/usage/completion_tokens")
+                    .and_then(Value::as_u64)
+            };
+            if let Some(generated) = generated {
+                used_output = used_output.saturating_add(generated.min(u32::MAX as u64) as u32);
+            }
+            let Some(calls) = calls else {
+                let mut output = parse(p, &res).map_err(|e| {
+                    if modified.is_empty() { e } else { Error::bad("La tarea escribió archivos pero no devolvió un resultado final; revisa el workspace") }
+                })?;
+                output.tokens = tokens;
+                if !modified.is_empty() {
+                    output.text.push_str("\n\nArchivos escritos: ");
+                    output.text.push_str(&modified.join(", "));
+                }
+                return Ok(output);
+            };
+            let workspace = workspace.as_ref().ok_or(Error::bad(
+                "El proveedor solicitó herramientas sin workspace",
+            ))?;
+            if generated.is_none() {
+                return Err(Error::bad(
+                    "El proveedor no informa los tokens usados por las herramientas",
+                ));
+            }
+            let remaining = limit.saturating_sub(used_output);
+            if remaining == 0 {
+                return Err(Error::bad("Límite de tokens de salida alcanzado"));
+            }
+            if used + calls.len() > 8 {
+                return Err(Error::bad("Límite de operaciones de archivos alcanzado"));
+            }
+            body["messages"]
+                .as_array_mut()
+                .ok_or(Error::internal())?
+                .push(message.clone());
+            for call in calls {
+                used += 1;
+                let name = call
+                    .pointer("/function/name")
+                    .and_then(Value::as_str)
+                    .ok_or(Error::bad("Herramienta inválida"))?;
+                let result = file_tool(workspace, call, &mut modified)
+                    .unwrap_or_else(|e| json!({"error":e.to_string()}).to_string());
+                let tool_message = if p == Provider::Ollama {
+                    json!({"role":"tool","tool_name":name,"content":result})
+                } else {
+                    let id = call["id"]
+                        .as_str()
+                        .ok_or(Error::bad("Identificador de herramienta inválido"))?;
+                    json!({"role":"tool","tool_call_id":id,"content":result})
+                };
+                body["messages"]
+                    .as_array_mut()
+                    .ok_or(Error::internal())?
+                    .push(tool_message);
+            }
+            if p == Provider::Ollama {
+                body["options"]["num_predict"] = json!(remaining);
+            } else {
+                body["max_tokens"] = json!(remaining);
+            }
+        }
+    }
+}
+
+fn file_tool(workspace: &Workspace, call: &Value, modified: &mut Vec<String>) -> Result<String> {
+    let name = call
+        .pointer("/function/name")
+        .and_then(Value::as_str)
+        .ok_or(Error::bad("Herramienta inválida"))?;
+    let args = match &call["function"]["arguments"] {
+        Value::String(raw) => serde_json::from_str::<Value>(raw)
+            .map_err(|_| Error::bad("Argumentos de herramienta inválidos"))?,
+        Value::Object(_) => call["function"]["arguments"].clone(),
+        _ => return Err(Error::bad("Argumentos de herramienta inválidos")),
+    };
+    match name {
+        "list_files" => args["directory"]
+            .as_str()
+            .ok_or(Error::bad("Ruta de carpeta inválida"))
+            .and_then(|path| workspace.list(path).map(|v| v.to_string())),
+        "read_file" => args["path"]
+            .as_str()
+            .ok_or(Error::bad("Ruta de archivo inválida"))
+            .and_then(|path| workspace.read(path)),
+        "write_file" => args["path"]
+            .as_str()
+            .zip(args["content"].as_str())
+            .ok_or(Error::bad("Ruta o contenido inválidos"))
+            .and_then(|(path, content)| {
+                workspace.write(path, content)?;
+                if !modified.iter().any(|entry| entry == path) {
+                    modified.push(path.to_owned());
+                }
+                Ok(format!("Archivo guardado: {path}"))
+            }),
+        _ => Err(Error::bad("Herramienta desconocida")),
     }
 }
 
@@ -261,6 +415,29 @@ fn parse(p: Provider, res: &Value) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tool_arguments_from_ollama_and_chat_completions_write_files() {
+        let directory = std::env::current_dir()
+            .unwrap()
+            .join(format!(".hybrid-tool-{}", crate::random()));
+        std::fs::create_dir(&directory).unwrap();
+        let workspace = Workspace::open(directory.to_str().unwrap()).unwrap();
+        let mut modified = Vec::new();
+        let ollama = json!({"function":{"name":"write_file","arguments":{"path":"answer.txt","content":"hecho"}}});
+        assert!(
+            file_tool(&workspace, &ollama, &mut modified)
+                .unwrap()
+                .contains("answer.txt")
+        );
+        let completions =
+            json!({"function":{"name":"read_file","arguments":"{\"path\":\"answer.txt\"}"}});
+        assert_eq!(
+            file_tool(&workspace, &completions, &mut modified).unwrap(),
+            "hecho"
+        );
+        assert_eq!(modified, ["answer.txt"]);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
     #[test]
     fn connection_urls_require_local_http_or_remote_https() {
         let mut c = Connection {

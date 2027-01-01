@@ -1,16 +1,54 @@
 use crate::{Error, Result, providers::Provider, random};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::path::Path;
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
+
+static WORKSPACE_ROOT: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn workspace_root() -> Result<PathBuf> {
+    WORKSPACE_ROOT
+        .get()
+        .cloned()
+        .map(Ok)
+        .unwrap_or_else(|| std::env::current_dir().map_err(|_| Error::internal()))
+}
+
+pub fn configure_workspace_root(data_dir: &Path) -> Result<PathBuf> {
+    let root = if let Ok(value) = std::env::var("HYBRID_WORKSPACE_ROOT") {
+        PathBuf::from(value)
+    } else {
+        let root = data_dir.join("workspaces");
+        std::fs::create_dir_all(&root)
+            .map_err(|_| Error::bad("No se puede crear la raíz de workspaces"))?;
+        root
+    };
+    let root =
+        std::fs::canonicalize(root).map_err(|_| Error::bad("La raíz de workspaces no existe"))?;
+    if !root.is_dir() {
+        return Err(Error::bad("La raíz de workspaces debe ser una carpeta"));
+    }
+    let _ = WORKSPACE_ROOT.set(root.clone());
+    Ok(root)
+}
 
 pub fn workspace_path(value: &str) -> Result<String> {
-    if value.len() > 4096 || value.chars().any(char::is_control) || !Path::new(value).is_absolute() {
+    if value.len() > 4096 || value.chars().any(char::is_control) || !Path::new(value).is_absolute()
+    {
         return Err(Error::bad("Introduce una ruta absoluta de workspace"));
     }
     let path = std::fs::canonicalize(value)
         .map_err(|_| Error::bad("La carpeta del workspace no existe o no es accesible"))?;
     if !path.is_dir() {
         return Err(Error::bad("El workspace debe ser una carpeta"));
+    }
+    let root = workspace_root()?;
+    if !path.starts_with(root) {
+        return Err(Error::bad(
+            "El workspace debe estar dentro de la raíz permitida del servidor",
+        ));
     }
     path.to_str()
         .map(str::to_owned)
@@ -176,10 +214,7 @@ impl Office {
                 {
                     return Err(Error::bad("Revisa el perfil y el límite de salida"));
                 }
-                agent.workspace = agent.workspace
-                    .as_deref()
-                    .map(workspace_path)
-                    .transpose()?;
+                agent.workspace = agent.workspace.as_deref().map(workspace_path).transpose()?;
                 if agent.id.is_empty() {
                     if self.agents.len() >= 24 {
                         return Err(Error::bad("Máximo de 24 agentes"));
@@ -356,7 +391,11 @@ impl Office {
                     prompt.push_str("\n\nEntrega anterior como referencia:\n");
                     prompt.extend(parent.result.chars().take(10000));
                 }
-                Some((t.id.clone(), a.clone(), prompt))
+                let mut selected = a.clone();
+                if selected.workspace.is_none() && !self.workspace.is_empty() {
+                    selected.workspace = Some(self.workspace.clone());
+                }
+                Some((t.id.clone(), selected, prompt))
             })
     }
 }
@@ -364,9 +403,61 @@ impl Office {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn test_workspace() -> String {
+        std::env::current_dir()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned()
+    }
+    #[test]
+    fn workspace_requires_an_existing_absolute_directory() {
+        assert!(workspace_path("relative/path").is_err());
+        assert!(workspace_path("/missing/hybrid-agents-workspace").is_err());
+        assert!(workspace_path(&test_workspace()).is_ok());
+    }
+    #[test]
+    fn agent_uses_current_office_workspace_unless_overridden() {
+        let first = test_workspace();
+        let second = std::env::current_dir()
+            .unwrap()
+            .join("src")
+            .to_str()
+            .unwrap()
+            .to_owned();
+        let mut office = Office::new("Test".into(), first.clone()).unwrap();
+        office
+            .edit(Edit::Assign {
+                agent: office.agents[0].id.clone(),
+                parent: None,
+                prompt: "informe".into(),
+                manual: true,
+            })
+            .unwrap();
+        assert_eq!(
+            office.next_job().unwrap().1.workspace.as_deref(),
+            Some(office.workspace.as_str())
+        );
+        office
+            .edit(Edit::Workspace {
+                workspace: second.clone(),
+            })
+            .unwrap();
+        assert_eq!(
+            office.next_job().unwrap().1.workspace.as_deref(),
+            Some(office.workspace.as_str())
+        );
+        let mut agent = office.agents[0].clone();
+        agent.workspace = Some(first);
+        office.edit(Edit::Save { agent }).unwrap();
+        assert_eq!(
+            office.next_job().unwrap().1.workspace,
+            office.agents[0].workspace
+        );
+    }
     #[test]
     fn layout_protects_the_new_executive_suite() {
-        let mut office = Office::new("Test".into()).unwrap();
+        let mut office = Office::new("Test".into(), test_workspace()).unwrap();
         let layout = |x, y| Edit::Layout {
             items: vec![Item {
                 x,
@@ -386,7 +477,7 @@ mod tests {
 
     #[test]
     fn new_catalog_objects_respect_multi_tile_footprints() {
-        let mut office = Office::new("Test".into()).unwrap();
+        let mut office = Office::new("Test".into(), test_workspace()).unwrap();
         let layout = |items| Edit::Layout { items };
         let item = |x, y, kind: &str| Item {
             x,
@@ -424,7 +515,7 @@ mod tests {
 
     #[test]
     fn only_ready_work_runs() {
-        let mut o = Office::new("Test".into()).unwrap();
+        let mut o = Office::new("Test".into(), test_workspace()).unwrap();
         o.agents[1].auto = true;
         assert!(o.next_job().is_none());
         o.edit(Edit::Assign {

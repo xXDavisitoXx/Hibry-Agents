@@ -1,8 +1,8 @@
 export type Provider='llama'|'ollama'|'api';
-export type Agent={id:string,name:string,avatar:number,role:string,provider:Provider,connection:string,model:string,limit:number,auto:boolean};
+export type Agent={id:string,name:string,avatar:number,role:string,provider:Provider,connection:string,model:string,limit:number,auto:boolean,workspace:string|null};
 export type Connection={id:string,name:string,kind:Provider,url:string,api_key?:string};
 export type Item={kind:string,x:number,y:number};
 export type Task={id:string,agent:string,name:string,prompt:string,result:string,model:string,tokens:number|null,parent:string|null,manual:boolean,status:'running'|'done'|'pending'|'cancelled'|'failed'|'interrupted'};
-export type Office={name:string,revision:number,paused:boolean,tasks:Task[],agents:Agent[],items:Item[]};
+export type Office={name:string,workspace:string,revision:number,paused:boolean,tasks:Task[],agents:Agent[],items:Item[]};
 export type Session={setup:boolean,user?:{admin:boolean,name:string},projects:[number,string][],listen:string,api:string|null};
-export type Edit={op:'save',agent:Agent}|{op:'start'|'remove'|'forget'|'cancel',id:string}|{op:'assign',agent:string,prompt:string,parent:string|null,manual:boolean}|{op:'layout',items:Item[]}|{op:'pause',paused:boolean};
+export type Edit={op:'save',agent:Agent}|{op:'start'|'remove'|'forget'|'cancel',id:string}|{op:'assign',agent:string,prompt:string,parent:string|null,manual:boolean}|{op:'layout',items:Item[]}|{op:'pause',paused:boolean}|{op:'workspace',workspace:string};

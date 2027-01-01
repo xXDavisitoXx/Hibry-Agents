@@ -53,6 +53,40 @@ function field(name, value = '', type = 'text') {
     return node;
 }
 function label(text, node) { const l = el('label', text); l.append(node); return l; }
+function folderPicker(initial, onChoose) {
+    const box = el('div', '', 'folder-picker'), current = el('small', 'Cargando carpetas…'), folders = el('div', '', 'folder-list');
+    let parent = '', sequence = 0;
+    const up = button('↑ Subir', () => void open(parent));
+    up.disabled = true;
+    const choose = button('Usar esta carpeta', () => onChoose(current.textContent || ''), 'primary');
+    choose.disabled = true;
+    box.append(current, row(up, choose), folders);
+    async function open(path) {
+        const ticket = ++sequence;
+        try {
+            const listing = await api('workspaces' + (path ? '?path=' + encodeURIComponent(path) : ''));
+            if (ticket !== sequence)
+                return;
+            current.textContent = listing.path;
+            parent = listing.parent;
+            up.disabled = listing.path === listing.root;
+            choose.disabled = false;
+            folders.replaceChildren();
+            if (!listing.folders.length)
+                folders.append(el('small', 'No hay subcarpetas.'));
+            for (const folder of listing.folders)
+                folders.append(button('📁 ' + folder.name, () => void open(folder.path)));
+        }
+        catch (e) {
+            if (path)
+                void open('');
+            else
+                report(e);
+        }
+    }
+    void open(initial);
+    return box;
+}
 function form(target, submit, action, ...nodes) {
     const f = el('form'), b = el('button', submit, 'primary');
     f.append(...nodes, b);
@@ -79,22 +113,26 @@ async function api(url, body, signal) {
     }
     return data;
 }
-const base = { id: '', name: '', avatar: 0, role: 'Asistente', provider: 'llama', connection: '', model: 'Qwen3.5-9B-Q5_K_M', limit: 1024, auto: false };
+const base = { id: '', name: '', avatar: 0, role: 'Asistente', provider: 'llama', connection: '', model: 'Qwen3.5-9B-Q5_K_M', limit: 1024, auto: false, workspace: null };
 const view = new OfficeView(by('scene'), id => menu(id), paint);
 function credentials(target, create = false) {
     const name = field('Usuario'), password = field('Contraseña', '', 'password'), code = field('Código de la consola');
+    const workspace = field('Ruta absoluta de la carpeta de la oficina');
+    workspace.readOnly = true;
     password.minLength = 12;
     password.autocomplete = create || session.setup ? 'new-password' : 'current-password';
     name.autocomplete = 'username';
     form(target, create ? 'Crear usuario' : session.setup ? 'Crear administrador' : 'Entrar a la oficina', async () => {
-        await api('session', { name: name.value, password: password.value, code: code.value.trim(), create });
+        if ((create || session.setup) && !workspace.value)
+            throw Error('Selecciona una carpeta para la primera oficina');
+        await api('session', { name: name.value, password: password.value, workspace: workspace.value.trim(), code: code.value.trim(), create });
         if (create) {
             dialog.close();
             notify('Usuario creado');
         }
         else
             location.reload();
-    }, ...(session.setup ? [label('Código de alta inicial', code)] : []), label('Usuario', name), label('Contraseña · mínimo 12 caracteres', password));
+    }, ...(session.setup ? [label('Código de alta inicial', code)] : []), label('Usuario', name), label('Contraseña · mínimo 12 caracteres', password), ...(create || session.setup ? [label('Workspace de la primera oficina', workspace), folderPicker('', p => workspace.value = p)] : []));
 }
 async function init() {
     session = await api('session');
@@ -102,7 +140,7 @@ async function init() {
         side.className = 'login';
         side.replaceChildren(el('div', 'Hybrid Agents   /   Acceso', 'kicker'), el('h1', session.setup ? 'Crea tu oficina' : 'Bienvenido de nuevo'), el('p', session.setup ? 'Introduce el código de la terminal y elige las credenciales de administración.' : 'Inicia sesión para dirigir a tu equipo.'));
         credentials(side);
-        view.sync({ name: '', paused: false, revision: 0, items: [], tasks: [], agents: ['Vera', 'Leo', 'Mía', 'Noah', 'Ada', 'Kai'].map((name, i) => ({ ...base, name, id: String(i), avatar: i })) }, 'CEO');
+        view.sync({ name: '', workspace: '', paused: false, revision: 0, items: [], tasks: [], agents: ['Vera', 'Leo', 'Mía', 'Noah', 'Ada', 'Kai'].map((name, i) => ({ ...base, name, id: String(i), avatar: i })) }, 'CEO');
         return;
     }
     by('identity').textContent = session.user.name + ' · CEO';
@@ -245,6 +283,10 @@ function menu(id) {
 function profile(a = base) {
     modal(a.id ? 'Editar agente' : 'Nuevo agente');
     const name = field('Nombre', a.name), role = field('Rol', a.role), model = field('Modelo', a.model), limit = field('Límite', String(a.limit), 'number');
+    const workspace = field('Ruta absoluta', a.workspace || '');
+    workspace.required = false;
+    workspace.readOnly = true;
+    workspace.placeholder = 'Usar el workspace de la oficina';
     limit.min = '64';
     limit.max = '4096';
     const provider = el('select'), models = el('select'), avatars = el('div', '', 'avatar');
@@ -284,7 +326,7 @@ function profile(a = base) {
     models.onchange = () => { if (models.value)
         model.value = models.value; };
     void discover();
-    form(dialog, 'Guardar agente', () => change({ op: 'save', agent: { ...a, name: name.value, role: role.value, provider: connections.find(c => c.id === provider.value)?.kind || provider.value, connection: connections.some(c => c.id === provider.value) ? provider.value : '', model: model.value, avatar, limit: Number(limit.value) } }), avatars, label('Nombre', name), label('Rol e instrucciones', role), label('Proveedor', provider), models, label('Modelo', model), label('Máximo de tokens de salida por tarea', limit));
+    form(dialog, 'Guardar agente', () => change({ op: 'save', agent: { ...a, name: name.value, role: role.value, provider: connections.find(c => c.id === provider.value)?.kind || provider.value, connection: connections.some(c => c.id === provider.value) ? provider.value : '', model: model.value, avatar, limit: Number(limit.value), workspace: workspace.value.trim() || null } }), avatars, label('Nombre', name), label('Rol e instrucciones', role), label('Proveedor', provider), models, label('Modelo', model), label('Máximo de tokens de salida por tarea', limit), label('Workspace propio · vacío para usar el de la oficina (' + (office.workspace || 'sin asignar') + ')', workspace), button('Usar workspace de la oficina', () => workspace.value = ''), folderPicker(a.workspace || office.workspace, p => workspace.value = p));
 }
 function assign(agent = '', parent = '') {
     if (!office.agents.length)
@@ -304,7 +346,7 @@ function assign(agent = '', parent = '') {
     prompt.placeholder = 'Describe el resultado que necesitas…';
     manual.add(new Option('Autorizar inicio al estar lista', 'yes'));
     manual.add(new Option('Según el modo del agente', 'no'));
-    function destination() { const a = office.agents[who.selectedIndex]; const c = connections.find(c => c.id === a.connection); dest.textContent = (c?.name || (a.provider === 'api' ? 'Envío externo a ' + session.api : a.provider === 'llama' ? 'llama.cpp' : 'Ollama')) + ' · ' + a.model + ' · ' + a.limit + ' tokens de salida'; }
+    function destination() { const a = office.agents[who.selectedIndex]; const c = connections.find(c => c.id === a.connection); dest.textContent = (c?.name || (a.provider === 'api' ? 'Envío externo a ' + session.api : a.provider === 'llama' ? 'llama.cpp' : 'Ollama')) + ' · ' + a.model + ' · ' + a.limit + ' tokens de salida · Workspace: ' + (a.workspace || office.workspace || 'sin asignar') + (a.provider === 'api' ? ' · Los archivos leídos se enviarán a esta API' : ''); }
     who.onchange = destination;
     destination();
     form(dialog, 'Asignar tarea', async () => {
@@ -431,8 +473,17 @@ by('logout').onclick = async () => {
 projects.onchange = () => openProject(Number(projects.value));
 by('addProject').onclick = () => {
     modal('Crear proyecto');
-    const name = field('Nombre');
-    form(dialog, 'Crear', async () => { const id = await api('projects', { name: name.value }); projects.add(new Option(name.value, String(id))); dialog.close(); await openProject(id); }, name);
+    const name = field('Nombre'), workspace = field('Ruta absoluta de la carpeta');
+    workspace.readOnly = true;
+    form(dialog, 'Crear', async () => { if (!workspace.value)
+        throw Error('Selecciona una carpeta para la oficina'); const id = await api('projects', { name: name.value, workspace: workspace.value }); projects.add(new Option(name.value, String(id))); dialog.close(); await openProject(id); }, label('Nombre', name), label('Workspace de la oficina', workspace), folderPicker(office.workspace, p => workspace.value = p));
+};
+by('workspace').onclick = () => {
+    modal('Workspace de ' + office.name);
+    const workspace = field('Ruta absoluta de la carpeta', office.workspace);
+    workspace.readOnly = true;
+    dialog.append(el('p', 'Los agentes sin workspace propio usan esta carpeta. Pueden leer y escribir archivos de texto directamente. La ruta debe existir en el servidor.'));
+    form(dialog, 'Guardar workspace', async () => { await change({ op: 'workspace', workspace: workspace.value }); view.setLayout(drafts.at(-1)); }, label('Carpeta de la oficina', workspace), folderPicker(office.workspace, p => workspace.value = p));
 };
 by('pause').onclick = () => change({ op: 'pause', paused: !office.paused });
 by('plus').onclick = () => view.scale(1.2);

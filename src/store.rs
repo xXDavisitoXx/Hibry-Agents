@@ -45,6 +45,8 @@ pub struct Configuration {
 #[derive(Serialize, Deserialize)]
 pub struct OfficeConfig {
     name: String,
+    #[serde(default)]
+    workspace: String,
     items: Vec<Item>,
     agents: Vec<AgentConfig>,
 }
@@ -60,6 +62,8 @@ struct AgentConfig {
     limit: u32,
     #[serde(default)]
     connection: String,
+    #[serde(default)]
+    workspace: Option<String>,
 }
 
 impl Store {
@@ -212,8 +216,8 @@ impl Store {
             .map_err(|_| Error::internal())
     }
 
-    pub fn create_user(&mut self, user: &User, hash: String) -> Result<()> {
-        let body = serde_json::to_string(&Office::new("Mi oficina".into())?)?;
+    pub fn create_user(&mut self, user: &User, hash: String, workspace: String) -> Result<()> {
+        let body = serde_json::to_string(&Office::new("Mi oficina".into(), workspace)?)?;
         let tx = self.db.transaction()?;
         if tx.execute(
             "INSERT OR IGNORE INTO users VALUES(?1,?2,?3)",
@@ -257,11 +261,11 @@ impl Store {
             .query_map([&user.name], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?)
     }
-    pub fn create(&self, user: &User, name: String) -> Result<i64> {
+    pub fn create(&self, user: &User, name: String, workspace: String) -> Result<i64> {
         if self.projects(user)?.len() >= 50 {
             return Err(Error::bad("Máximo de 50 proyectos"));
         }
-        let office = Office::new(name)?;
+        let office = Office::new(name, workspace)?;
         self.db.execute(
             "INSERT INTO projects(owner,name,body,ready) VALUES(?1,?2,?3,0)",
             params![user.name, office.name, serde_json::to_string(&office)?],
@@ -276,6 +280,7 @@ impl Store {
                 let office = self.load(id)?;
                 Ok(OfficeConfig {
                     name: office.name,
+                    workspace: office.workspace,
                     items: office.items,
                     agents: office
                         .agents
@@ -289,6 +294,7 @@ impl Store {
                             auto: a.auto,
                             limit: a.limit,
                             connection: a.connection,
+                            workspace: a.workspace,
                         })
                         .collect(),
                 })
@@ -312,12 +318,23 @@ impl Store {
                 "Formato inválido o máximo de 50 oficinas alcanzado",
             ));
         }
+        let fallback = self
+            .projects(user)?
+            .first()
+            .map(|(id, _)| self.load(*id).map(|o| o.workspace.clone()))
+            .transpose()?
+            .unwrap_or_default();
         let mut prepared = Vec::with_capacity(config.offices.len());
         for entry in config.offices {
             if entry.agents.len() > 24 {
                 return Err(Error::bad("Máximo de 24 agentes por oficina"));
             }
-            let mut office = Office::new(entry.name)?;
+            let workspace = if entry.workspace.is_empty() {
+                fallback.clone()
+            } else {
+                entry.workspace
+            };
+            let mut office = Office::new(entry.name, workspace)?;
             office.agents.clear();
             office.edit(Edit::Layout { items: entry.items })?;
             for a in entry.agents {
@@ -341,6 +358,7 @@ impl Store {
                         auto: a.auto,
                         limit: a.limit,
                         connection,
+                        workspace: a.workspace,
                     },
                 })?;
             }
@@ -446,6 +464,13 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn test_workspace() -> String {
+        std::env::current_dir()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned()
+    }
 
     #[test]
     fn connection_is_private_and_cannot_be_removed_while_assigned() {
@@ -454,7 +479,9 @@ mod tests {
             name: "admin".into(),
             admin: true,
         };
-        store.create_user(&user, "hash".into()).unwrap();
+        store
+            .create_user(&user, "hash".into(), test_workspace())
+            .unwrap();
         let c = store
             .save_connection(
                 &user,
@@ -496,9 +523,20 @@ mod tests {
             name: "admin".into(),
             admin: true,
         };
-        store.create_user(&user, "hash".into()).unwrap();
+        store
+            .create_user(&user, "hash".into(), test_workspace())
+            .unwrap();
         let id = store.projects(&user).unwrap()[0].0;
         let mut office = store.access(&user, id).unwrap();
+        let mut agent = office.agents[0].clone();
+        agent.workspace = Some(
+            std::env::current_dir()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned(),
+        );
+        office.edit(Edit::Save { agent }).unwrap();
         office
             .edit(Edit::Layout {
                 items: vec![Item {
@@ -522,6 +560,8 @@ mod tests {
         let copy = store.access(&user, created[0].0).unwrap();
         assert_eq!(copy.items.len(), 1);
         assert_eq!(copy.agents.len(), 6);
+        assert_eq!(copy.workspace, office.workspace);
+        assert_eq!(copy.agents[0].workspace, office.agents[0].workspace);
         assert_ne!(copy.agents[0].id, office.agents[0].id);
         assert!(copy.tasks.is_empty());
         assert!(copy.paused);
@@ -534,10 +574,13 @@ mod tests {
             name: "admin".into(),
             admin: true,
         };
-        store.create_user(&user, "hash".into()).unwrap();
+        store
+            .create_user(&user, "hash".into(), test_workspace())
+            .unwrap();
         let mut config = store.export_config(&user).unwrap();
         config.offices.push(OfficeConfig {
             name: "Inválida".into(),
+            workspace: test_workspace(),
             items: vec![Item {
                 x: 16,
                 y: 5,
