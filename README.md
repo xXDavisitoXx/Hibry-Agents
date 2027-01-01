@@ -13,7 +13,7 @@
 
 <br />
 
-![Hybrid Agents office preview](docs/images/office-preview.svg)
+![Hybrid Agents office dashboard](Images/Cover/office.png)
 
 **Create a team. Give agents a role. Assign work and follow the results in a shared virtual office.**
 
@@ -41,13 +41,23 @@ The office is more than a dashboard: characters move around the 2D Canvas scene 
 
 ## Screenshots
 
-The office view, agent profile, and task board are designed to make team activity easy to scan. The preview above is a project illustration; replace or supplement it with in-app captures in `docs/images/` as the UI evolves.
+### Create and configure an agent
 
-<!-- Add repository screenshots here when available:
-![Office view](docs/images/office.png)
-![Agent profile](docs/images/agent-profile.png)
-![Task board](docs/images/task-board.png)
--->
+Choose an avatar, set the agent's role, select a provider and model, and configure the output-token limit.
+
+![New agent form](Images/Cover/new-agent.png)
+
+### Manage an agent
+
+Open an agent's menu to assign work, edit its profile, switch autonomous mode, or review its tasks.
+
+![Agent actions menu](Images/Cover/char-menu.png)
+
+### Assign a task
+
+Choose the responsible agent, describe the requested result, optionally select a prior delivery as a dependency, and choose how the task can start.
+
+![New task form](Images/Cover/new-task.png)
 
 ## Quick start
 
@@ -136,7 +146,8 @@ Edit the TypeScript sources in `frontend/`. `npm run build` updates the compiled
 | `src/` | Rust server, provider integrations, persistence, and security |
 | `frontend/` | TypeScript application, Canvas office, and shared types |
 | `web/` | Browser assets served by the Rust executable |
-| `docs/` | Project documentation and README visuals |
+| `docs/` | Project documentation |
+| `Images/Cover/` | Screenshots used in this README |
 
 ## Configuration and data
 
