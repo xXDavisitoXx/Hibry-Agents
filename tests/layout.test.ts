@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {scene,stations,destinations,path,isExecutive} from '../web/office.js';
+import {scene,stations,destinations,path,isExecutive} from '../frontend/office.js';
 
-test('La planta permite acceder a las zonas comunes desde cada puesto',()=>{
+test('La planta permite acceder a las zonas comunes desde cada puesto',(t)=>{
   const context={fillRect(){},fillText(){},save(){},restore(){},translate(){}};
-  globalThis.document={createElement:()=>({getContext:()=>context})};
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:()=>({getContext:()=>context})}});
+  t.after(()=>Reflect.deleteProperty(globalThis,'document'));
   const {blocked}=scene([]);
   const teamStations=stations.filter(([,y])=>y>11);
   assert.equal(teamStations.length,8);

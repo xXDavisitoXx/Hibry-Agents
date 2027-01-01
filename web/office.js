@@ -621,7 +621,7 @@ export class OfficeView {
             canvas.setPointerCapture(e.pointerId);
             this.drag = { x: e.clientX, y: e.clientY, pan: this.pan, p: hit(e) };
             if (e.pointerType === 'touch' && this.drag.p && !this.edit)
-                this.hold = setTimeout(() => { if (this.drag?.p)
+                this.hold = window.setTimeout(() => { if (this.drag?.p)
                     this.select(this.drag.p.id, e); this.drag = null; }, 600);
         };
         canvas.onpointermove = e => {
@@ -650,7 +650,7 @@ export class OfficeView {
             }
             this.drag = null;
         };
-        this.timer = setInterval(() => { if (!document.hidden && canvas.clientWidth)
+        this.timer = window.setInterval(() => { if (!document.hidden && canvas.clientWidth)
             this.tick(); }, 80);
     }
     resize() {

@@ -1,1 +1,12 @@
-{"private":true,"scripts":{"build":"tsc"},"devDependencies":{"typescript":"5.9.3"}}
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc -p tests/tsconfig.json && node --test target/frontend-tests/tests/layout.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.0",
+    "typescript": "5.9.3"
+  }
+}

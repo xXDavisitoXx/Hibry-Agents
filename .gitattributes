@@ -1,0 +1,4 @@
+# Browser modules emitted by the TypeScript compiler and embedded by Rust.
+web/app.js linguist-generated=true
+web/office.js linguist-generated=true
+web/types.js linguist-generated=true

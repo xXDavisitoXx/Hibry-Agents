@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "outDir": "../target/frontend-tests",
+    "module": "NodeNext",
+    "types": ["node"]
+  },
+  "include": ["*.test.ts"]
+}
