@@ -65,6 +65,7 @@ async function init(){
    return;
  }
  by('identity').textContent=session.user.name+' · CEO';
+ by('logout').hidden=false;
  for(const key of ['officeControls','nav'])by(key).hidden=false;
  for(const [id,name] of session.projects)projects.add(new Option(name,String(id)));
  await openProject(Number(projects.value));
@@ -184,18 +185,52 @@ function tab(show:boolean){
  by('office').classList.toggle('active',!show);by('tasks').classList.toggle('active',show);render();
 }
 by('tasks').onclick=()=>tab(true);by('office').onclick=()=>tab(false);
-by('settings').onclick=()=>{
+function settings(){
  modal('Ajustes');
- dialog.append(el('p',session.user!.name+' · '+(session.user!.admin?'Administración':'Usuario')));
+ dialog.append(el('p',session.user!.name+' · '+(session.user!.admin?'Administración':'Usuario'),'settings-account'));
+ dialog.append(el('h3','Configuración','settings-heading'));
  if(session.user!.admin){
-  const input=field('IP y puerto',session.listen);
-  form(dialog,'Guardar dirección',async()=>{
-   if(!input.value.startsWith('127.')&&!confirm('La aplicación quedará accesible desde la red. ¿Continuar?'))return;
-   await api('network',{listen:input.value});session.listen=input.value;dialog.close();notify('Se aplicará al reiniciar');
-  },label('Escucha HTTPS · IPv4 y puerto',input));
-  dialog.append(button('Crear usuario',()=>{modal('Crear usuario');credentials(dialog,true)}));
+  dialog.append(button('Escucha  ›',listenSettings,'settings-item'));
  }
- dialog.append(button('Cerrar sesión',async()=>{await api('logout',{});location.reload()},'danger'));
+ dialog.append(button('Importar/Exportar  ›',transferSettings,'settings-item'));
+ if(session.user!.admin)dialog.append(el('h3','Administración','settings-heading'),button('Crear usuario  ›',()=>{modal('Crear usuario');dialog.append(button('← Ajustes',settings,'settings-back'));credentials(dialog,true)},'settings-item'));
+ dialog.append(el('h3','Cuenta','settings-heading'),button('Cerrar sesión',async()=>{await api('logout',{});location.reload()},'settings-item danger'));
+}
+function listenSettings(){
+ modal('Escucha');dialog.append(button('← Ajustes',settings,'settings-back'),el('p','Configura dónde escucha el servidor HTTPS. El cambio se aplicará al reiniciar.'));
+ const input=field('IP y puerto',session.listen);
+ form(dialog,'Guardar dirección',async()=>{
+  if(!input.value.startsWith('127.')&&!confirm('La aplicación quedará accesible desde la red. ¿Continuar?'))return;
+  await api('network',{listen:input.value});session.listen=input.value;dialog.close();notify('Se aplicará al reiniciar');
+ },label('Dirección IPv4 y puerto',input));
+}
+function transferSettings(){
+ modal('Importar/Exportar');dialog.append(button('← Ajustes',settings,'settings-back'),el('p','Guarda o recupera las oficinas y los perfiles de sus agentes. Las tareas y sus resultados no se incluyen.'));
+ dialog.append(button('Exportar configuración',async()=>{
+  const data=await api<object>('config');
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  const link=el('a') as HTMLAnchorElement;link.href=url;link.download='hybrid-agents-configuracion.json';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ },'settings-item'));
+ const file=el('input') as HTMLInputElement;file.type='file';file.accept='.json,application/json';file.hidden=true;
+ file.onchange=async()=>{
+  const selected=file.files?.[0];if(!selected)return;
+  try{
+   if(selected.size>1_048_576)throw Error('El archivo supera el límite de 1 MB');
+   const data:unknown=JSON.parse(await selected.text());
+   if(!data||typeof data!=='object'||!('offices' in data)||!Array.isArray(data.offices))throw Error('Archivo de configuración inválido');
+   const count=data.offices.length;
+   if(!confirm(`Se crearán ${count} oficinas nuevas. ¿Importar?`))return;
+   const created=await api<[number,string][]>('config',data);
+   for(const [id,name] of created)projects.add(new Option(name,String(id)));
+   await openProject(created[0][0]);dialog.close();notify(`${created.length} oficinas importadas`);
+  }catch(e){report(e)}finally{file.value=''}
+ };
+ dialog.append(button('Importar configuración',()=>file.click(),'settings-item'),file);
+}
+by('settings').onclick=settings;
+by('logout').onclick=async()=>{
+ try{await api('logout',{});location.reload()}catch(e){report(e)}
 };
 projects.onchange=()=>openProject(Number(projects.value));
 by('addProject').onclick=()=>{

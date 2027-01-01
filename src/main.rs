@@ -21,7 +21,7 @@ use std::{
     sync::{Arc, Mutex},
     time::Duration,
 };
-use store::{Store, User};
+use store::{Configuration, Store, User};
 use tokio::sync::{Notify, Semaphore, watch};
 
 #[derive(Debug)]
@@ -235,6 +235,20 @@ async fn create(
         .await
 }
 
+async fn export_config(State(app): State<App>, h: HeaderMap) -> Result<Json<Configuration>> {
+    app.with_user(&h, |s, u| s.export_config(&u).map(Json))
+        .await
+}
+
+async fn import_config(
+    State(app): State<App>,
+    h: HeaderMap,
+    Json(data): Json<Configuration>,
+) -> Result<Json<Vec<(i64, String)>>> {
+    app.with_user(&h, move |s, u| s.import_config(&u, data).map(Json))
+        .await
+}
+
 #[derive(Deserialize)]
 struct Network {
     listen: SocketAddr,
@@ -281,6 +295,7 @@ fn routes(app: App) -> Router {
         .route("/api/session", get(session).post(security::login))
         .route("/api/logout", post(security::logout))
         .route("/api/network", post(network))
+        .route("/api/config", get(export_config).post(import_config))
         .route("/api/models/{provider}", get(models))
         .route("/api/projects", post(create))
         .route("/api/projects/{id}", get(project).post(edit));
@@ -304,7 +319,7 @@ fn routes(app: App) -> Router {
         );
     }
     router
-        .layer(DefaultBodyLimit::max(65536))
+        .layer(DefaultBodyLimit::max(1_048_576))
         .layer(axum::middleware::from_fn_with_state(
             app.clone(),
             security::guard,

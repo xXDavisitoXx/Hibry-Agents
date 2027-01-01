@@ -36,6 +36,7 @@ The office is more than a dashboard: characters move around the 2D Canvas scene 
 - **Choose how work starts:** keep an agent manual or enable its autonomous mode for eligible queued tasks.
 - **Use the models you have:** connect llama.cpp, Ollama, or a configured Chat Completions-compatible HTTPS API.
 - **Organize by project:** create separate project offices with their own agents, tasks, and layouts.
+- **Move your configuration:** export your offices, layouts, and agent profiles as JSON, then import them as new offices. Task history is not included.
 - **Make the workspace yours:** edit the office scene and watch the team move through it.
 - **Run it locally:** the Rust server serves the web app, uses SQLite for persistence, and provides HTTPS with a local certificate.
 

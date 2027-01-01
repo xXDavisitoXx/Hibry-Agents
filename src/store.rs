@@ -1,11 +1,12 @@
 use crate::{
     Error, Result,
-    office::{Agent, Office, Status},
+    office::{Agent, Edit, Item, Office, Status},
     providers::Output,
+    providers::Provider,
     random,
 };
 use rusqlite::{Connection, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     net::SocketAddr,
@@ -33,6 +34,30 @@ pub struct Job {
     pub agent: Agent,
     pub prompt: String,
     pub cancel: oneshot::Receiver<()>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Configuration {
+    pub version: u8,
+    pub offices: Vec<OfficeConfig>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct OfficeConfig {
+    name: String,
+    items: Vec<Item>,
+    agents: Vec<AgentConfig>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct AgentConfig {
+    name: String,
+    role: String,
+    avatar: u8,
+    provider: Provider,
+    model: String,
+    auto: bool,
+    limit: u32,
 }
 
 impl Store {
@@ -139,6 +164,86 @@ impl Store {
         )?;
         Ok(self.db.last_insert_rowid())
     }
+    pub fn export_config(&self, user: &User) -> Result<Configuration> {
+        let offices = self
+            .projects(user)?
+            .into_iter()
+            .map(|(id, _)| {
+                let office = self.load(id)?;
+                Ok(OfficeConfig {
+                    name: office.name,
+                    items: office.items,
+                    agents: office
+                        .agents
+                        .into_iter()
+                        .map(|a| AgentConfig {
+                            name: a.name,
+                            role: a.role,
+                            avatar: a.avatar,
+                            provider: a.provider,
+                            model: a.model,
+                            auto: a.auto,
+                            limit: a.limit,
+                        })
+                        .collect(),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Configuration {
+            version: 1,
+            offices,
+        })
+    }
+    pub fn import_config(
+        &mut self,
+        user: &User,
+        config: Configuration,
+    ) -> Result<Vec<(i64, String)>> {
+        if config.version != 1
+            || config.offices.is_empty()
+            || config.offices.len() + self.projects(user)?.len() > 50
+        {
+            return Err(Error::bad(
+                "Formato inválido o máximo de 50 oficinas alcanzado",
+            ));
+        }
+        let mut prepared = Vec::with_capacity(config.offices.len());
+        for entry in config.offices {
+            if entry.agents.len() > 24 {
+                return Err(Error::bad("Máximo de 24 agentes por oficina"));
+            }
+            let mut office = Office::new(entry.name)?;
+            office.agents.clear();
+            office.edit(Edit::Layout { items: entry.items })?;
+            for a in entry.agents {
+                office.edit(Edit::Save {
+                    agent: Agent {
+                        id: String::new(),
+                        name: a.name,
+                        role: a.role,
+                        avatar: a.avatar,
+                        provider: a.provider,
+                        model: a.model,
+                        auto: a.auto,
+                        limit: a.limit,
+                    },
+                })?;
+            }
+            office.paused = true;
+            prepared.push(office);
+        }
+        let tx = self.db.transaction()?;
+        let mut created = Vec::with_capacity(prepared.len());
+        for office in prepared {
+            tx.execute(
+                "INSERT INTO projects(owner,name,body,ready) VALUES(?1,?2,?3,0)",
+                params![user.name, office.name, serde_json::to_string(&office)?],
+            )?;
+            created.push((tx.last_insert_rowid(), office.name));
+        }
+        tx.commit()?;
+        Ok(created)
+    }
     pub fn access(&self, user: &User, id: i64) -> Result<Office> {
         if !self.projects(user)?.iter().any(|(i, _)| *i == id) {
             return Err(Error::denied());
@@ -220,5 +325,70 @@ impl Store {
             self.save(project, &mut o)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn configuration_round_trip_keeps_profiles_and_layout_without_tasks() {
+        let mut store = Store::open(Connection::open_in_memory().unwrap()).unwrap();
+        let user = User {
+            name: "admin".into(),
+            admin: true,
+        };
+        store.create_user(&user, "hash".into()).unwrap();
+        let id = store.projects(&user).unwrap()[0].0;
+        let mut office = store.access(&user, id).unwrap();
+        office
+            .edit(Edit::Layout {
+                items: vec![Item {
+                    x: 3,
+                    y: 4,
+                    kind: "plant".into(),
+                }],
+            })
+            .unwrap();
+        office
+            .edit(Edit::Assign {
+                agent: office.agents[0].id.clone(),
+                prompt: "secreto".into(),
+                parent: None,
+                manual: false,
+            })
+            .unwrap();
+        store.save(id, &mut office).unwrap();
+        let config = store.export_config(&user).unwrap();
+        let created = store.import_config(&user, config).unwrap();
+        let copy = store.access(&user, created[0].0).unwrap();
+        assert_eq!(copy.items.len(), 1);
+        assert_eq!(copy.agents.len(), 6);
+        assert_ne!(copy.agents[0].id, office.agents[0].id);
+        assert!(copy.tasks.is_empty());
+        assert!(copy.paused);
+    }
+
+    #[test]
+    fn invalid_import_does_not_create_any_offices() {
+        let mut store = Store::open(Connection::open_in_memory().unwrap()).unwrap();
+        let user = User {
+            name: "admin".into(),
+            admin: true,
+        };
+        store.create_user(&user, "hash".into()).unwrap();
+        let mut config = store.export_config(&user).unwrap();
+        config.offices.push(OfficeConfig {
+            name: "Inválida".into(),
+            items: vec![Item {
+                x: 16,
+                y: 5,
+                kind: "desk".into(),
+            }],
+            agents: vec![],
+        });
+        assert!(store.import_config(&user, config).is_err());
+        assert_eq!(store.projects(&user).unwrap().len(), 1);
     }
 }

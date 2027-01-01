@@ -26,6 +26,9 @@ main:has(.login){grid-template-columns:minmax(0,1fr) min(420px,45vw)}
 .row{flex-wrap:wrap}article{padding:18px;margin:14px 0;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}pre{white-space:pre-wrap;font:inherit;color:#cdd5e6}article h3{margin-top:10px}
 dialog{background:var(--panel);border:1px solid #3c4259;border-radius:18px;width:min(440px,94vw);padding:24px;max-height:90dvh;box-shadow:0 20px 70px #0007}dialog::backdrop{background:#080912aa;backdrop-filter:blur(4px)}
 dialog>.bar{margin:0 0 16px}dialog>button{display:block;width:100%;text-align:left;margin:6px 0}
+.settings-account{margin:0 0 18px;font-size:13px}.settings-heading{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:18px 0 8px}
+dialog>.settings-item{padding:12px 14px;margin:6px 0;background:#262a39;border-color:#393e51;border-radius:10px}
+dialog>.settings-item:hover{background:#373d52}dialog>.settings-back{width:auto;padding:5px 0;margin:-4px 0 14px;background:transparent;border:0;color:var(--mint)}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#414765;color:white;padding:12px 18px;border-radius:9px;z-index:5;max-width:90vw}
 .error{color:#ffa699;margin-top:12px}.avatar{display:flex;flex-wrap:wrap;gap:4px}.avatar button{padding:2px;display:flex}.avatar .active{border-color:var(--mint)}
 @media(max-width:1300px){header{flex-wrap:wrap}#officeControls{order:4;width:100%}}
