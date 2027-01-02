@@ -73,8 +73,16 @@ function furniture(c:Ctx,kind:string,x:number,y:number){
     case 'lamp':
       p(5,16,14,5,'#a7654e');p(10,-6,4,23,'#f8b364');p(3,-11,18,12,'#ffc465');
       r(5,-9,14,7,'#ffe19a');r(8,1,8,2,'#fff4bf');break;
+    case 'readingLamp':
+      p(8,16,8,5,'#bc7f40');p(10,-3,4,20,'#bc7f40');p(3,-10,18,14,'#ffd680');r(5,-8,14,9,'#fff0bb');break;
+    case 'speaker':
+      p(4,-11,16,33,'#454660');p(7,-7,10,10,'#202133');p(7,7,10,10,'#202133');
+      r(10,-4,4,4,'#7483a1');r(10,10,4,4,'#7483a1');break;
     case 'chair':
       p(5,9,15,12,'#43445f');p(3,3,18,13,'#657297');r(5,4,14,2,'#959fbb');r(6,13,12,2,'#4b5072');break;
+    case 'executiveChair':p(2,-7,20,28,'#502f38','#d29a52');p(5,-4,14,20,'#814237');r(0,12,4,8,'#9b5838');r(20,12,4,8,'#9b5838');break;
+    case 'microphone':p(8,10,8,7,'#414057');r(11,1,2,10,'#414057');p(9,-2,6,6,'#5fe9b6');break;
+    case 'conferenceScreen':p(0,-12,96,39,'#353953');p(3,-9,90,32,'#192840');for(let i=0;i<7;i++)r(8+i*12,18-i%3*5,7,5+i%3*5,i%2?'#64e2cf':'#818bfa');break;
     case 'box':p(2,0,21,21,'#c88855');r(3,1,19,7,'#e5af77');r(10,1,5,13,'#fde1a0');break;
     case 'wall':p(0,-8,24,30,'#68607b');r(1,-7,22,7,'#9b93ab');r(1,16,22,4,'#403952');break;
     case 'desk':desk(c,0,0,24);break;
@@ -108,13 +116,14 @@ function furniture(c:Ctx,kind:string,x:number,y:number){
 export function objectPreview(kind:string){
   const canvas=document.createElement('canvas');canvas.width=72;canvas.height=48;
   const c=canvas.getContext('2d')!;
-  if(['wood','tile','carpet'].includes(kind)){
-    const color=kind==='wood'?'#d9976f':kind==='tile'?'#c2b9b7':'#9294ab';
+  if(['wood','tile','carpet','boardCarpet','executiveCarpet'].includes(kind)){
+    const color=kind==='wood'?'#d9976f':kind==='tile'?'#c2b9b7':kind==='boardCarpet'?'#425775':kind==='executiveCarpet'?'#713850':'#9294ab';
     panel(c,22,12,28,24,color);if(kind==='wood')box(c,22,23,28,2,'#ad7459');
     else for(const [x,y] of [[26,16],[39,27]])box(c,x,y,5,2,'#ffffff55');
   }else if(kind==='empty'||kind==='restore'){
     text(c,kind==='empty'?'⌫':'↶',36,32,'#f6f7fb',27);
-  }else furniture(c,kind,kind==='workstation'||kind==='officeDesk'||kind==='meetingTable'?12:24,25);
+  }else if(kind==='boardTable'||kind==='executiveDesk')desk(c,5,25,kind==='boardTable'?144:120,kind==='boardTable'?'meeting':'desk');
+  else furniture(c,kind,kind==='workstation'||kind==='officeDesk'||kind==='meetingTable'||kind==='conferenceScreen'?12:24,25);
   return canvas;
 }
 
@@ -124,7 +133,7 @@ function desk(c:Ctx,x:number,y:number,w:number,style='desk'){
   r(2,17,w,8,shadow);p(0,-2,w,24,'#8c5142');p(0,-3,w,19,'#dda06c');
   r(1,-2,w-2,2,'#ffd7a1');r(2,14,w-4,1,'#f1b881');r(5,17,w-10,5,'#463044');
   if(style==='meeting'){
-    for(let i=0;i<4;i++){r(9+i*24,3,11,8,'#fff5cc');r(11+i*24,5,6,1,'#b2a1a1')}
+    for(let i=0;i<Math.floor(w/24);i++){r(9+i*24,3,11,8,'#fff5cc');r(11+i*24,5,6,1,'#b2a1a1')}
   }else{
     const mid=w>>1;
     r(mid-7,6,14,2,'#705156');p(mid-2,-3,4,10,'#525572');
@@ -157,22 +166,22 @@ export function scene(items:Item[]){
   const canvas=document.createElement('canvas');canvas.width=W*T+24;canvas.height=H*T+56;
   const c=canvas.getContext('2d')!;c.translate(12,40);
   const r=(...a:[number,number,number,number,string])=>box(c,...a),p=(...a:[number,number,number,number,string,string?])=>panel(c,...a);
-  const blocked=new Set<number>(),props=new Map<number,string>(),paint=new Map(items.filter(i=>!isExecutive(i.x,i.y)).map(i=>[index(i.x,i.y),i.kind]));
+  const blocked=new Set<number>(),props=new Map<number,string>(),paint=new Map(items.map(i=>[index(i.x,i.y),i.kind]));
   const add=(x:number,y:number,k:string)=>props.set(index(x,y),k);
   // Raised shell and staggered floorboards.
   p(-8,-34,W*T+16,H*T+45,'#514560');r(-6,-32,W*T+12,49,'#b4a1ac');
   r(-5,-30,W*T+10,5,'#ebccd1');r(-5,9,W*T+10,10,'#705768');
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     const k=index(x,y),mode=paint.get(k);
-    const floor=['wood','tile','carpet','rug'].includes(mode??'')?mode:(x>=32&&x<=36&&y<=8?'tile':x>=38&&(y<=8||y>=12)?'carpet':isExecutive(x,y)||x>=23&&y<=8||x<10&&y>=12||x>=32&&y>=12?'wood':'carpet');
+    const floor=['wood','tile','carpet','boardCarpet','executiveCarpet','rug'].includes(mode??'')?mode:(x>=32&&x<=36&&y<=8?'tile':x>=38&&(y<=8||y>=12)?'carpet':isExecutive(x,y)||x>=23&&y<=8||x<10&&y>=12||x>=32&&y>=12?'wood':'carpet');
     const X=x*T,Y=y*T;
     if(floor==='wood'){
       for(let i=0;i<3;i++){r(X,Y+i*8,24,8,'#ad7459');r(X,Y+i*8,24,7,choose(['#d9976f','#d69269','#de9e70'],x+y+i));r(X+(y+i)%2*12,Y+i*8,1,7,'#ba8268');}
     }else if(floor==='rug'){
       p(X,Y,24,24,'#654c72','#ad8aa5');p(X+3,Y+3,18,18,'#806285','#d2a4ac');
     }else{
-      const pale=floor==='tile';
-      r(X,Y,24,24,pale?'#998e96':'#737996');r(X,Y,23,23,pale?'#c2b9b7':(x+y)%2?'#9294ab':'#9699af');
+      const pale=floor==='tile',board=floor==='boardCarpet',executive=floor==='executiveCarpet';
+      r(X,Y,24,24,pale?'#998e96':board?'#2d405d':executive?'#512c43':'#737996');r(X,Y,23,23,pale?'#c2b9b7':board?'#425775':executive?'#713850':(x+y)%2?'#9294ab':'#9699af');
       r(X+2,Y+2,5,1,'#ffffff15');r(X+13,Y+17,4,1,'#00000009');
     }
     if(!y||!x||x===W-1||y===H-1)blocked.add(k);
@@ -375,11 +384,16 @@ export function scene(items:Item[]){
     r(W*T-6,top,6,height,'#514560');r(W*T-6,top+2,2,height-4,'#ac9caf');
   }
   for(const [k,v] of paint){
-    if(['tile','wood','carpet','rug','empty'].includes(v))props.delete(k);else props.set(k,v);
+    if(['tile','wood','carpet','boardCarpet','executiveCarpet','rug','empty'].includes(v))props.delete(k);else props.set(k,v);
   }
   for(const [k,v] of props){
     const [x,y]=point(k);if(v==='door'&&x>0&&x<W-1&&y>0&&y<H-1)blocked.delete(k);else blocked.add(k);
-    if(v==='officeDesk'){
+    if(v==='boardTable'||v==='executiveDesk'||v==='conferenceScreen'){
+      const width=v==='boardTable'?6:v==='executiveDesk'?5:4;
+      for(let dx=0;dx<width;dx++)blocked.add(k+dx);
+      if(v==='conferenceScreen')furniture(c,v,x*T,y*T);
+      else desk(c,x*T,y*T,width*T,v==='boardTable'?'meeting':'desk');
+    }else if(v==='officeDesk'){
       desk(c,x*T+12,y*T,48);blocked.add(k+1);blocked.add(k+2);
     }else if(v==='workstation'||v==='meetingTable'){
       const width=paint.has(k+1)?24:48;
@@ -512,7 +526,7 @@ export class OfficeView{
     c.clearRect(0,0,this.canvas.width,this.canvas.height);c.save();c.translate(ox,oy);c.scale(s,s);c.imageSmoothingEnabled=false;
     c.drawImage(this.map.canvas,-12,-40);
     if(this.edit){
-      for(let x=0;x<W;x++)for(let y=0;y<H;y++)box(c,x*T,y*T,23,23,isExecutive(x,y)?'#23193899':'#fff2');
+      for(let x=0;x<W;x++)for(let y=0;y<H;y++)box(c,x*T,y*T,23,23,'#fff2');
     }
     for(const p of [...this.people].sort((a,b)=>a.y-b.y)){
       c.save();c.translate(p.x,p.y);const ceo=p.id==='ceo';

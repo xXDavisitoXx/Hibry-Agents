@@ -582,7 +582,7 @@ mod tests {
             name: "Inválida".into(),
             workspace: test_workspace(),
             items: vec![Item {
-                x: 16,
+                x: 45,
                 y: 5,
                 kind: "desk".into(),
             }],

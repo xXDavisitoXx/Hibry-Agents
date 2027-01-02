@@ -257,6 +257,9 @@ impl Office {
                 if items.len() > 200
                     || items.iter().any(|i| {
                         let width = match i.kind.as_str() {
+                            "boardTable" => 6,
+                            "executiveDesk" => 5,
+                            "conferenceScreen" => 4,
                             "officeDesk" => 3,
                             "workstation" | "meetingTable" => 2,
                             _ => 1,
@@ -264,23 +267,30 @@ impl Office {
                         i.x >= 45
                             || i.y >= 20
                             || i.x as usize + width > 45
-                            || (i.y <= 8
-                                && (0..width).any(|dx| (10..=22).contains(&(i.x + dx as u8))))
                             || !matches!(
                                 i.kind.as_str(),
                                 "plant"
                                     | "books"
                                     | "lamp"
+                                    | "readingLamp"
+                                    | "speaker"
                                     | "chair"
                                     | "box"
                                     | "wood"
                                     | "tile"
                                     | "carpet"
+                                    | "boardCarpet"
+                                    | "executiveCarpet"
                                     | "empty"
                                     | "wall"
                                     | "desk"
                                     | "workstation"
                                     | "officeDesk"
+                                    | "executiveDesk"
+                                    | "boardTable"
+                                    | "executiveChair"
+                                    | "conferenceScreen"
+                                    | "microphone"
                                     | "meetingTable"
                                     | "sofa"
                                     | "cabinet"
@@ -305,7 +315,7 @@ impl Office {
                             || !(0..width).all(|dx| positions.insert((i.x + dx as u8, i.y)))
                     })
                 {
-                    return Err(Error::bad("Distribución inválida o zona del CEO reservada"));
+                    return Err(Error::bad("Distribución inválida"));
                 }
                 self.items = items;
             }
@@ -456,7 +466,7 @@ mod tests {
         );
     }
     #[test]
-    fn layout_protects_the_new_executive_suite() {
+    fn layout_allows_editing_the_executive_suite() {
         let mut office = Office::new("Test".into(), test_workspace()).unwrap();
         let layout = |x, y| Edit::Layout {
             items: vec![Item {
@@ -466,7 +476,7 @@ mod tests {
             }],
         };
         for (x, y) in [(10, 0), (16, 5), (22, 8)] {
-            assert!(office.edit(layout(x, y)).is_err());
+            assert!(office.edit(layout(x, y)).is_ok());
         }
         for (x, y) in [(3, 4), (9, 8), (23, 8), (16, 9), (42, 15)] {
             assert!(office.edit(layout(x, y)).is_ok());
@@ -493,11 +503,13 @@ mod tests {
                 ]))
                 .is_ok()
         );
-        assert!(
-            office
-                .edit(layout(vec![item(9, 2, "workstation")]))
-                .is_err()
-        );
+        assert!(office.edit(layout(vec![item(9, 2, "workstation")])).is_ok());
+        assert!(office.edit(layout(vec![item(14, 3, "executiveDesk")])).is_ok());
+        assert!(office.edit(layout(vec![item(2, 3, "boardTable")])).is_ok());
+        assert!(office.edit(layout(vec![item(3, 1, "conferenceScreen")])).is_ok());
+        assert!(office.edit(layout(vec![item(1, 2, "speaker"), item(2, 2, "readingLamp"), item(3, 2, "boardCarpet"), item(4, 2, "executiveCarpet")])).is_ok());
+        assert!(office.edit(layout(vec![item(40, 3, "boardTable")])).is_err());
+        assert!(office.edit(layout(vec![item(2, 3, "boardTable"), item(7, 3, "chair")])).is_err());
         assert!(
             office
                 .edit(layout(vec![item(43, 15, "officeDesk")]))
