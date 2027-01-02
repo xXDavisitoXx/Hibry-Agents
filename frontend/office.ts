@@ -123,6 +123,8 @@ export function objectPreview(kind:string){
     else for(const [x,y] of [[26,16],[39,27]])box(c,x,y,5,2,'#ffffff55');
   }else if(kind==='empty'||kind==='restore'){
     text(c,kind==='empty'?'⌫':'↶',36,32,'#f6f7fb',27);
+  }else if(kind==='sign'){
+    panel(c,8,15,56,20,'#282638','#787995');text(c,'ABC',36,29,'#fbf2df');
   }else if(kind==='boardTable'||kind==='executiveDesk')desk(c,5,25,kind==='boardTable'?144:120,kind==='boardTable'?'meeting':'desk');
   else furniture(c,kind,kind==='workstation'||kind==='officeDesk'||kind==='meetingTable'||kind==='conferenceScreen'?12:24,25);
   return canvas;
@@ -158,6 +160,17 @@ function windowArt(c:Ctx,x:number,y:number){
   box(c,x+1,y+29,62,3,'#f4c38b');
 }
 export const isExecutive=(x:number,y:number)=>x>=10&&x<=22&&y<=8;
+export const defaultSigns=[
+  {x:20,y:11,title:'SALA DE EQUIPO'},
+  {x:5,y:7,title:'REUNIONES'},
+  {x:16,y:7,title:'DIRECCIÓN'},
+  {x:27,y:7,title:'VICEPRESIDENCIA'},
+  {x:2,y:11,title:'SALA DE JUEGOS'},
+  {x:35,y:7,title:'CAFETERÍA'},
+  {x:41,y:7,title:'DESPACHO LIBRE'},
+  {x:34,y:11,title:'DESPACHO LIBRE'},
+  {x:41,y:11,title:'DESPACHO LIBRE'},
+];
 export const stations=[14,18].flatMap(y=>[12,16,20,24,28].map(x=>[x,y]));
 export const executiveStations=[[27,5],[41,5],[35,15],[41,15]];
 const index=(x:number,y:number)=>x+y*W;
@@ -167,7 +180,7 @@ export function scene(items:Item[]){
   const canvas=document.createElement('canvas');canvas.width=W*T+24;canvas.height=H*T+56;
   const c=canvas.getContext('2d')!;c.translate(12,40);
   const r=(...a:[number,number,number,number,string])=>box(c,...a),p=(...a:[number,number,number,number,string,string?])=>panel(c,...a);
-  const blocked=new Set<number>(),props=new Map<number,string>(),paint=new Map(items.map(i=>[index(i.x,i.y),i.kind]));
+  const blocked=new Set<number>(),props=new Map<number,string>(),paint=new Map(items.map(i=>[index(i.x,i.y),i.kind])),labels=new Map(items.filter(i=>i.kind==='sign').map(i=>[index(i.x,i.y),i.text||'']));
   const add=(x:number,y:number,k:string)=>props.set(index(x,y),k);
   // Raised shell and staggered floorboards.
   p(-8,-34,W*T+16,H*T+45,'#514560');r(-6,-32,W*T+12,49,'#b4a1ac');
@@ -234,6 +247,9 @@ export function scene(items:Item[]){
     p(x-width/2,y-8,width,16,'#282638',gold?'#f5cb76':'#787995');
     text(c,title,x,y+3,gold?'#ffda88':'#fbf2df');
   }
+  function defaultPlaque(tx:number,ty:number,x:number,y:number,title:string,gold=false){
+    if(!['sign','empty'].includes(paint.get(index(tx,ty))||''))plaque(x,y,t(title),gold);
+  }
   function rug(x:number,y:number,w:number,h:number,col:string,line:string){
     p(x,y,w,h,col,'#514759');p(x+4,y+4,w-8,h-8,col,line);
     for(let i=10;i<w-6;i+=9)for(const j of [7,h-9])r(x+i,y+j,3,2,line);
@@ -270,7 +286,7 @@ export function scene(items:Item[]){
   openDoor(4,11,2);
   openDoor(12,11,2);
   openDoor(28,11,2);
-  plaque(492,274,t('SALA DE EQUIPO'));
+  defaultPlaque(20,11,492,274,'SALA DE EQUIPO');
   // Boardroom: ten chairs, camera, wall display, microphones and tablets.
   rug(18,45,204,120,'#425775','#7ca4bb');
   screen(65,7,110,37);block(2,1,6);
@@ -286,7 +302,7 @@ export function scene(items:Item[]){
     for(const y of [78,98]){p(x,y,13,9,'#354460');r(x+2,y+2,9,4,'#83cef0')}
     p(x+3,89,6,7,'#414057');r(x+4,90,3,2,'#5fe9b6');
   }
-  plaque(120,178,t('REUNIONES'));
+  defaultPlaque(5,7,120,178,'REUNIONES');
 
   // Executive suite, with a walnut desk, brass trim and matching visitor sofas.
   rug(282,32,228,143,'#713850','#ffca78');
@@ -314,7 +330,7 @@ export function scene(items:Item[]){
     r(x+11,69,3,5,ink);r(x+5,74,15,2,ink);
   }
   r(385,78,22,5,'#c7af91');r(340,92,112,2,'#e1a95e');
-  plaque(396,181,t('DIRECCIÓN'),true);
+  defaultPlaque(16,7,396,181,'DIRECCIÓN',true);
 
   // The two small studios become one vice-presidential office.
   rug(556,34,204,140,'#56475f','#e6b977');
@@ -322,7 +338,7 @@ export function scene(items:Item[]){
   add(24,1,'books');add(30,2,'lamp');add(30,6,'plant');
   add(26,3,'workstation');sofa(24,6,2,'#326e70');
   p(634,122,28,25,'#553b4b','#d4a662');r(638,126,20,13,'#98634c');
-  plaque(648,181,t('VICEPRESIDENCIA'),true);
+  defaultPlaque(27,7,648,181,'VICEPRESIDENCIA',true);
 
   // Five evenly spaced desks per row fill the enlarged team room.
   for(const y of [304,400]){
@@ -353,7 +369,7 @@ export function scene(items:Item[]){
   for(const [i,col] of ['#ffda63','#f3675f','#5378ee','#fff5dc','#f99132',ink].entries()){
     r(182+i%2*6,399+i*3,5,5,col);r(183+i%2*6,400+i*3,1,1,'#fff');
   }
-  r(146,405,5,5,'#fffbdd');r(130,437,80,2,'#ffd7a3');c.restore();plaque(51,274,t('SALA DE JUEGOS'));
+  r(146,405,5,5,'#fffbdd');r(130,437,80,2,'#ffd7a3');c.restore();defaultPlaque(2,11,51,274,'SALA DE JUEGOS');
 
   // The old vice-presidential suite is now the café; the other offices stay free.
   wall(31,0,1,9);wall(31,11,1,9);
@@ -368,15 +384,15 @@ export function scene(items:Item[]){
   p(790,103,76,45,'#754a41');p(794,107,68,34,'#e5af7a','#f7d8a4');
   for(const x of [804,828,850]){p(x,116,9,8,'#fff1d2');r(x+2,118,5,3,'#b67e59')}
   for(const x of [32,36])for(const y of [4,5])add(x,y,'chair');
-  plaque(840,180,t('CAFETERÍA'));
+  defaultPlaque(35,7,840,180,'CAFETERÍA');
   rug(916,37,158,135,'#58627d','#9db5d0');
-  plaque(984,180,t('DESPACHO LIBRE'));
+  defaultPlaque(41,7,984,180,'DESPACHO LIBRE');
   add(39,1,'books');add(43,2,'lamp');add(39,6,'plant');add(40,3,'workstation');
   p(970,127,28,21,'#54445b','#889ab8');r(974,131,20,10,'#6f83a3');
   for(const x of [35,41]){
     const center=x===35?828:984;
     rug((x-3)*T+4,302,x===41?158:110,164,'#55516f','#a8a0c5');
-    plaque(center,274,t('DESPACHO LIBRE'));
+    defaultPlaque(x===35?34:41,11,center,274,'DESPACHO LIBRE');
     add(x===35?33:40,14,x===35?'officeDesk':'workstation');
     add(x-2,17,'books');add(x===35?36:43,17,'plant');
     p(center-14,388,28,21,'#52445c','#8d99bc');r(center-10,392,20,10,'#687aa0');
@@ -388,7 +404,10 @@ export function scene(items:Item[]){
     if(['tile','wood','carpet','boardCarpet','executiveCarpet','rug','empty'].includes(v))props.delete(k);else props.set(k,v);
   }
   for(const [k,v] of props){
-    const [x,y]=point(k);if(v==='door'&&x>0&&x<W-1&&y>0&&y<H-1)blocked.delete(k);else blocked.add(k);
+    const [x,y]=point(k);if(v==='sign'){
+      plaque(x*T+12,y*T+12,labels.get(k)||'');continue;
+    }
+    if(v==='door'&&x>0&&x<W-1&&y>0&&y<H-1)blocked.delete(k);else blocked.add(k);
     if(v==='boardTable'||v==='executiveDesk'||v==='conferenceScreen'){
       const width=v==='boardTable'?6:v==='executiveDesk'?5:4;
       for(let dx=0;dx<width;dx++)blocked.add(k+dx);

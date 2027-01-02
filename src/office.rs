@@ -102,6 +102,8 @@ pub struct Item {
     pub x: u8,
     pub y: u8,
     pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -267,6 +269,11 @@ impl Office {
                         i.x >= 45
                             || i.y >= 20
                             || i.x as usize + width > 45
+                            || (i.kind == "sign"
+                                && !i.text.as_deref().is_some_and(|text| {
+                                    valid(text, 128) && text.chars().count() <= 32
+                                }))
+                            || (i.kind != "sign" && i.text.is_some())
                             || !matches!(
                                 i.kind.as_str(),
                                 "plant"
@@ -311,6 +318,7 @@ impl Office {
                                     | "window"
                                     | "door"
                                     | "rug"
+                                    | "sign"
                             )
                             || !(0..width).all(|dx| positions.insert((i.x + dx as u8, i.y)))
                     })
@@ -473,6 +481,7 @@ mod tests {
                 x,
                 y,
                 kind: "chair".into(),
+                text: None,
             }],
         };
         for (x, y) in [(10, 0), (16, 5), (22, 8)] {
@@ -493,6 +502,7 @@ mod tests {
             x,
             y,
             kind: kind.into(),
+            text: None,
         };
         assert!(
             office
@@ -504,12 +514,37 @@ mod tests {
                 .is_ok()
         );
         assert!(office.edit(layout(vec![item(9, 2, "workstation")])).is_ok());
-        assert!(office.edit(layout(vec![item(14, 3, "executiveDesk")])).is_ok());
+        assert!(
+            office
+                .edit(layout(vec![item(14, 3, "executiveDesk")]))
+                .is_ok()
+        );
         assert!(office.edit(layout(vec![item(2, 3, "boardTable")])).is_ok());
-        assert!(office.edit(layout(vec![item(3, 1, "conferenceScreen")])).is_ok());
-        assert!(office.edit(layout(vec![item(1, 2, "speaker"), item(2, 2, "readingLamp"), item(3, 2, "boardCarpet"), item(4, 2, "executiveCarpet")])).is_ok());
-        assert!(office.edit(layout(vec![item(40, 3, "boardTable")])).is_err());
-        assert!(office.edit(layout(vec![item(2, 3, "boardTable"), item(7, 3, "chair")])).is_err());
+        assert!(
+            office
+                .edit(layout(vec![item(3, 1, "conferenceScreen")]))
+                .is_ok()
+        );
+        assert!(
+            office
+                .edit(layout(vec![
+                    item(1, 2, "speaker"),
+                    item(2, 2, "readingLamp"),
+                    item(3, 2, "boardCarpet"),
+                    item(4, 2, "executiveCarpet")
+                ]))
+                .is_ok()
+        );
+        assert!(
+            office
+                .edit(layout(vec![item(40, 3, "boardTable")]))
+                .is_err()
+        );
+        assert!(
+            office
+                .edit(layout(vec![item(2, 3, "boardTable"), item(7, 3, "chair")]))
+                .is_err()
+        );
         assert!(
             office
                 .edit(layout(vec![item(43, 15, "officeDesk")]))
@@ -523,6 +558,47 @@ mod tests {
                 ]))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn signs_keep_custom_text_and_reject_invalid_text() {
+        let mut office = Office::new("Test".into(), test_workspace()).unwrap();
+        let sign = |text: Option<&str>| Item {
+            x: 5,
+            y: 7,
+            kind: "sign".into(),
+            text: text.map(str::to_owned),
+        };
+        assert!(
+            office
+                .edit(Edit::Layout {
+                    items: vec![sign(None)]
+                })
+                .is_err()
+        );
+        assert!(
+            office
+                .edit(Edit::Layout {
+                    items: vec![sign(Some(" "))]
+                })
+                .is_err()
+        );
+        assert!(
+            office
+                .edit(Edit::Layout {
+                    items: vec![sign(Some("a".repeat(33).as_str()))]
+                })
+                .is_err()
+        );
+        office
+            .edit(Edit::Layout {
+                items: vec![sign(Some("My studio"))],
+            })
+            .unwrap();
+        assert_eq!(office.items[0].text.as_deref(), Some("My studio"));
+        let encoded = serde_json::to_string(&office.items).unwrap();
+        let decoded: Vec<Item> = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded[0].text.as_deref(), Some("My studio"));
     }
 
     #[test]

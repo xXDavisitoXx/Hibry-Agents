@@ -1,7 +1,7 @@
 export type Provider='llama'|'ollama'|'api';
 export type Agent={id:string,name:string,avatar:number,role:string,provider:Provider,connection:string,model:string,limit:number,auto:boolean,workspace:string|null};
 export type Connection={id:string,name:string,kind:Provider,url:string,api_key?:string};
-export type Item={kind:string,x:number,y:number};
+export type Item={kind:string,x:number,y:number,text?:string};
 export type Task={id:string,agent:string,name:string,prompt:string,result:string,model:string,tokens:number|null,parent:string|null,manual:boolean,status:'running'|'done'|'pending'|'cancelled'|'failed'|'interrupted'};
 export type Office={name:string,workspace:string,revision:number,paused:boolean,tasks:Task[],agents:Agent[],items:Item[]};
 export type Session={setup:boolean,user?:{admin:boolean,name:string},projects:[number,string][],listen:string,api:string|null};

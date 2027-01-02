@@ -1,5 +1,5 @@
 import {language, languages, setLanguage, t} from './i18n.js';
-import {OfficeView,portrait,objectPreview,OFFICE_WIDTH,OFFICE_HEIGHT} from './office.js';
+import {OfficeView,portrait,objectPreview,defaultSigns,OFFICE_WIDTH,OFFICE_HEIGHT} from './office.js';
 import type {Office,Agent,Edit,Session,Provider,Connection,Item,Task} from './types.js';
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls=''){
  const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;
@@ -399,7 +399,7 @@ const catalog=[
  {name:'Muebles',items:[['desk','Escritorio'],['workstation','Puesto de trabajo'],['officeDesk','Mesa de despacho'],['executiveDesk','Escritorio amplio'],['boardTable','Mesa de conferencias'],['meetingTable','Mesa de reuniones'],['chair','Silla'],['executiveChair','Sillón de cuero'],['sofa','Sofá'],['books','Estantería'],['cabinet','Armario'],['sideTable','Mesa auxiliar'],['box','Caja']]},
  {name:'Electrodomésticos',items:[['coffee','Cafetera'],['fridge','Frigorífico'],['microwave','Microondas'],['counter','Encimera'],['cup','Taza']]},
  {name:'Ocio y tecnología',items:[['tv','Pantalla'],['conferenceScreen','Pantalla panorámica'],['speaker','Altavoz'],['camera','Cámara'],['tablet','Tableta'],['microphone','Micrófono'],['console','Consola'],['arcade','Máquina recreativa'],['billiards','Billar'],['dartboard','Diana']]},
- {name:'Decoración',items:[['plant','Planta'],['lamp','Lámpara'],['readingLamp','Lámpara de lectura']]},
+ {name:'Decoración',items:[['plant','Planta'],['lamp','Lámpara'],['readingLamp','Lámpara de lectura'],['sign','Cartel']]},
  {name:'Suelo',items:[['wood','Madera'],['tile','Baldosa'],['carpet','Moqueta'],['boardCarpet','Moqueta azul'],['executiveCarpet','Moqueta granate'],['rug','Alfombra']]},
  {name:'Paredes',items:[['wall','Muro'],['glass','Cristal'],['window','Ventana'],['door','Puerta']]},
  {name:'Edición',items:[['empty','Borrar objeto'],['restore','Restaurar original']]},
@@ -435,11 +435,20 @@ function editing(on:boolean){
 }
 function paint(x:number,y:number){
  if(x<0||x>=OFFICE_WIDTH||y<0||y>=OFFICE_HEIGHT)return;
+ let signText:string|undefined;
+ if(selectedTool==='sign'){
+  const previous=drafts.at(-1)!.find(i=>i.x===x&&i.y===y&&i.kind==='sign');
+  const defaultTitle=defaultSigns.find(i=>i.x===x&&i.y===y)?.title;
+  const entered=prompt(t('Texto del cartel'),previous?.text|| (defaultTitle?t(defaultTitle):''));
+  if(entered===null)return;
+  signText=entered.trim();
+  if(!signText||Array.from(signText).length>32||/[\x00-\x1f\x7f]/.test(signText))return notify(t('El cartel debe tener entre 1 y 32 caracteres.'));
+ }
  const width=selectedTool==='boardTable'?6:selectedTool==='executiveDesk'?5:selectedTool==='conferenceScreen'?4:selectedTool==='officeDesk'?3:['workstation','meetingTable'].includes(selectedTool)?2:1;
  if(x+width>OFFICE_WIDTH)return notify(t('Este objeto no cabe en esa zona'));
  const items=drafts.at(-1)!.filter(i=>i.x!==x||i.y!==y);
  if(items.some(i=>i.y===y&&x<i.x+(i.kind==='boardTable'?6:i.kind==='executiveDesk'?5:i.kind==='conferenceScreen'?4:i.kind==='officeDesk'?3:['workstation','meetingTable'].includes(i.kind)?2:1)&&i.x<x+width))return notify(t('Ya hay otro objeto en esas casillas'));
- if(selectedTool!=='restore')items.push({x,y,kind:selectedTool});
+ if(selectedTool!=='restore')items.push({x,y,kind:selectedTool,...(signText?{text:signText}:{})});
  if(items.length>200)return notify(t('Máximo de 200 cambios por escenario'));
  drafts.push(items);view.setLayout(items);view.draw();
 }

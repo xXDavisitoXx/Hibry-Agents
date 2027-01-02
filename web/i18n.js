@@ -25,6 +25,9 @@ export function setLanguage(value) {
 }
 // Spanish source strings also serve as keys for the existing interface and API messages.
 const translations = {
+    "Cartel": ["Sign", "Panneau", "Placa"],
+    "Texto del cartel": ["Sign text", "Texte du panneau", "Texto da placa"],
+    "El cartel debe tener entre 1 y 32 caracteres.": ["The sign must contain 1 to 32 characters.", "Le panneau doit contenir entre 1 et 32 caractères.", "A placa deve ter entre 1 e 32 caracteres."],
     "Idioma": ["Language", "Langue", "Idioma"],
     "Cargando carpetas…": ["Loading folders…", "Chargement des dossiers…", "A carregar pastas…"],
     "↑ Subir": ["↑ Up", "↑ Remonter", "↑ Subir"],

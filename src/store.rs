@@ -543,6 +543,7 @@ mod tests {
                     x: 3,
                     y: 4,
                     kind: "plant".into(),
+                    text: None,
                 }],
             })
             .unwrap();
@@ -585,6 +586,7 @@ mod tests {
                 x: 45,
                 y: 5,
                 kind: "desk".into(),
+                text: None,
             }],
             agents: vec![],
         });
