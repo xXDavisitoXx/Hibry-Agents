@@ -1,26 +1,25 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hybrid Agents · Oficina</title>
+<title>Hybrid Agents · Office</title>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
 <header><b class="brand"><svg viewBox="0 0 32 32" width="32" fill="#79ecc5"><path d="M1 7 9 3V14L15 11V20L9 23V29L1 25ZM17 12 23 9V3L31 7V25L23 29V18L17 21Z"/></svg>Hybrid<span>Agents</span></b>
 <div id="officeControls" hidden>
-<div id="zoomControls"><button id="minus" title="Alejar oficina">−</button><button id="reset">Centrar</button><button id="plus" title="Acercar oficina">＋</button></div>
-<nav id="nav" hidden><button id="office" class="active">Oficina</button><button id="tasks">Tareas</button></nav>
-<div id="tools"><select id="projects" aria-label="Proyecto"></select><button id="addProject" title="Crear proyecto">＋</button><button id="edit">Editar oficina</button></div>
-<button id="pause">Pausar cola</button>
-<button id="settings">Ajustes</button>
+<div id="zoomControls"><button id="minus" title="Zoom out" data-title="Alejar oficina">−</button><button id="reset" data-text="Centrar">Center</button><button id="plus" title="Zoom in" data-title="Acercar oficina">＋</button></div>
+<nav id="nav" hidden><button id="office" class="active" data-text="Oficina">Office</button><button id="tasks" data-text="Tareas">Tasks</button></nav>
+<div id="tools"><select id="projects" aria-label="Project" data-aria-label="Proyecto"></select><button id="addProject" title="Create project" data-title="Crear proyecto">＋</button><button id="edit" data-text="Editar oficina">Edit office</button></div>
+<button id="pause" data-text="Pausar cola">Pause queue</button>
 </div>
-<div id="accountControls"><div id="identity">Servidor local</div><button id="logout" class="logout-icon" type="button" title="Cerrar sesión" aria-label="Cerrar sesión" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M16 16l4-4-4-4M20 12H9"/></svg></button></div></header>
+<div id="accountControls"><button id="settings" data-text="Ajustes" hidden>Settings</button><div id="identity">Local server</div><button id="logout" class="logout-icon" type="button" title="Sign out" data-title="Cerrar sesión" aria-label="Sign out" data-aria-label="Cerrar sesión" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M16 16l4-4-4-4M20 12H9"/></svg></button></div></header>
 <main>
-<aside id="side"><h2>Abriendo oficina…</h2><p>Si la conexión falla, vuelve a cargar la página.</p></aside>
+<aside id="side"><h2 data-text="Abriendo oficina…">Opening office…</h2><p data-text="Si la conexión falla, vuelve a cargar la página.">If the connection fails, reload the page.</p></aside>
 <section id="world">
-<canvas id="scene" aria-label="Oficina interactiva"></canvas>
-<div id="editor" hidden><div id="categories" role="group" aria-label="Categorías de objetos"></div><div id="palette" role="group" aria-label="Objetos de la categoría"></div><div id="editorActions"><span id="selectedTool" aria-live="polite"></span><button id="workspace">Workspace</button><button id="undo">Deshacer</button><button id="discard">Cancelar</button><button id="save" class="primary">Guardar</button></div></div>
+<canvas id="scene" aria-label="Interactive office" data-aria-label="Oficina interactiva"></canvas>
+<div id="editor" hidden><div id="categories" role="group" aria-label="Object categories" data-aria-label="Categorías de objetos"></div><div id="palette" role="group" aria-label="Objects in this category" data-aria-label="Objetos de la categoría"></div><div id="editorActions"><span id="selectedTool" aria-live="polite"></span><button id="workspace" data-text="Workspace">Workspace</button><button id="undo" data-text="Deshacer">Undo</button><button id="discard" data-text="Cancelar">Cancel</button><button id="save" class="primary" data-text="Guardar">Save</button></div></div>
 </section>
 <section id="board" hidden></section>
 </main>

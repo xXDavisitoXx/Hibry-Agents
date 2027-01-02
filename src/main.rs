@@ -389,6 +389,7 @@ fn routes(app: App) -> Router {
         ),
         ("/style.css", "text/css", include_str!("../web/style.css")),
         ("/app.js", "text/javascript", include_str!("../web/app.js")),
+        ("/i18n.js", "text/javascript", include_str!("../web/i18n.js")),
         (
             "/office.js",
             "text/javascript",

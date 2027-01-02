@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 // The world is drawn in integer pixels. Only the actors change between frames.
 export const OFFICE_WIDTH = 45, OFFICE_HEIGHT = 20;
 const T = 24, W = OFFICE_WIDTH, H = OFFICE_HEIGHT, ink = '#252238', shadow = '#33203a40';
@@ -402,7 +403,7 @@ export function scene(items) {
     openDoor(4, 11, 2);
     openDoor(12, 11, 2);
     openDoor(28, 11, 2);
-    plaque(492, 274, 'SALA DE EQUIPO');
+    plaque(492, 274, t('SALA DE EQUIPO'));
     // Boardroom: ten chairs, camera, wall display, microphones and tablets.
     rug(18, 45, 204, 120, '#425775', '#7ca4bb');
     screen(65, 7, 110, 37);
@@ -434,7 +435,7 @@ export function scene(items) {
         p(x + 3, 89, 6, 7, '#414057');
         r(x + 4, 90, 3, 2, '#5fe9b6');
     }
-    plaque(120, 178, 'REUNIONES');
+    plaque(120, 178, t('REUNIONES'));
     // Executive suite, with a walnut desk, brass trim and matching visitor sofas.
     rug(282, 32, 228, 143, '#713850', '#ffca78');
     rug(329, 44, 134, 119, '#412f51', '#d5965a');
@@ -484,7 +485,7 @@ export function scene(items) {
     }
     r(385, 78, 22, 5, '#c7af91');
     r(340, 92, 112, 2, '#e1a95e');
-    plaque(396, 181, 'DIRECCIÓN', true);
+    plaque(396, 181, t('DIRECCIÓN'), true);
     // The two small studios become one vice-presidential office.
     rug(556, 34, 204, 140, '#56475f', '#e6b977');
     rug(591, 46, 132, 110, '#514058', '#b98265');
@@ -495,7 +496,7 @@ export function scene(items) {
     sofa(24, 6, 2, '#326e70');
     p(634, 122, 28, 25, '#553b4b', '#d4a662');
     r(638, 126, 20, 13, '#98634c');
-    plaque(648, 181, 'VICEPRESIDENCIA', true);
+    plaque(648, 181, t('VICEPRESIDENCIA'), true);
     // Five evenly spaced desks per row fill the enlarged team room.
     for (const y of [304, 400]) {
         rug(265, y, 480, 55, '#575d7c', '#9daac7');
@@ -556,7 +557,7 @@ export function scene(items) {
     r(146, 405, 5, 5, '#fffbdd');
     r(130, 437, 80, 2, '#ffd7a3');
     c.restore();
-    plaque(51, 274, 'SALA DE JUEGOS');
+    plaque(51, 274, t('SALA DE JUEGOS'));
     // The old vice-presidential suite is now the café; the other offices stay free.
     wall(31, 0, 1, 9);
     wall(31, 11, 1, 9);
@@ -584,9 +585,9 @@ export function scene(items) {
     for (const x of [32, 36])
         for (const y of [4, 5])
             add(x, y, 'chair');
-    plaque(840, 180, 'CAFETERÍA');
+    plaque(840, 180, t('CAFETERÍA'));
     rug(916, 37, 158, 135, '#58627d', '#9db5d0');
-    plaque(984, 180, 'DESPACHO LIBRE');
+    plaque(984, 180, t('DESPACHO LIBRE'));
     add(39, 1, 'books');
     add(43, 2, 'lamp');
     add(39, 6, 'plant');
@@ -596,7 +597,7 @@ export function scene(items) {
     for (const x of [35, 41]) {
         const center = x === 35 ? 828 : 984;
         rug((x - 3) * T + 4, 302, x === 41 ? 158 : 110, 164, '#55516f', '#a8a0c5');
-        plaque(center, 274, 'DESPACHO LIBRE');
+        plaque(center, 274, t('DESPACHO LIBRE'));
         add(x === 35 ? 33 : 40, 14, x === 35 ? 'officeDesk' : 'workstation');
         add(x - 2, 17, 'books');
         add(x === 35 ? 36 : 43, 17, 'plant');
@@ -851,7 +852,7 @@ export class OfficeView {
             c.translate(p.x, p.y);
             const ceo = p.id === 'ceo';
             actor(c, p.avatar, p.step, p.back, ceo ? 'ceo' : p.busy || !!p.say);
-            const label = ceo ? 'TÚ · CEO' : p.busy ? '•••' : p.say || p.name.slice(0, 12);
+            const label = ceo ? t('TÚ · CEO') : p.busy ? '•••' : p.say ? t(p.say) : p.name.slice(0, 12);
             const w = Math.max(26, label.length * 6 + 12), bg = p.busy ? '#7ce4bc' : ceo ? '#ffd27d' : p.say ? '#fff5dc' : '#272639ed';
             if (p.k === p.home && !p.path.length)
                 c.translate(0, 56);
